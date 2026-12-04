@@ -1,0 +1,239 @@
+/* plann'er — Réglages : compte, notifications (état réel), catégories, calendriers Apple, calendrier juif */
+(function () {
+  const P = window.P = window.P || {};
+  const C = window.PCore, S = P.store, U = P.ui, PL = P.planner, H = P.hebcal;
+  const { esc } = U;
+
+  const device = () => /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : 'Navigateur';
+  const b64ToU8 = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map(c => c.charCodeAt(0))); };
+
+  const PUSH = P.push = {
+    async state() {
+      const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      let subscribed = false;
+      if (supported) { try { const reg = await navigator.serviceWorker.ready; subscribed = !!(await reg.pushManager.getSubscription()); } catch (e) { /* */ } }
+      return { supported, standalone, permission: 'Notification' in window ? Notification.permission : 'indisponible', subscribed };
+    },
+    async enable() {
+      const st = await this.state();
+      if (!st.supported) throw new Error(st.standalone ? 'Notifications non prises en charge sur cet appareil (iOS 16.4 minimum).' : 'Ajoute d’abord plann’er à l’écran d’accueil depuis Safari, puis ouvre-le depuis son icône.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Autorisation refusée. Tu peux la réactiver dans Réglages iOS › Notifications › plann’er.');
+      await this.subscribe();
+    },
+    async subscribe() {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const { key } = await S.api('/api/push/key');
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+      }
+      await S.api('/api/push/subscribe', { body: { subscription: sub.toJSON(), device: device() } });
+      return sub;
+    },
+    async refresh() { // au démarrage : réenregistre l'abonnement existant (renouvellement silencieux)
+      try { if ('Notification' in window && Notification.permission === 'granted' && S.token && navigator.onLine) await this.subscribe(); } catch (e) { console.warn('push', e.message); }
+    },
+  };
+
+  async function openLocal() {
+    const s = U.sheet('', { title: 'Réglages', full: true });
+    const draw = () => {
+      const cats = U.categories();
+      const last = +localStorage.getItem('planner.lastBackup') || 0;
+      const perm = 'Notification' in window ? Notification.permission : 'indisponible';
+      s.el.innerHTML = `
+      <section class="set card"><h4>Sauvegarde</h4>
+        <p class="small">Le planning est enregistré <b>uniquement sur cet appareil</b>. Fais une sauvegarde régulièrement (par exemple chaque dimanche) et garde le fichier dans l’app Fichiers ou envoie-le-toi par e-mail.</p>
+        <p class="small">Dernière sauvegarde : ${last ? new Date(last).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '<span class="state ko">jamais</span>'}</p>
+        <button class="btn primary block" data-x="export">Sauvegarder</button>
+        <label class="btn soft block" style="cursor:pointer">Restaurer ou fusionner une sauvegarde<input type="file" accept=".json,application/json" data-import hidden></label>
+        <p class="muted small">Pour retrouver le planning de l’iPhone sur l’iPad : sauvegarde sur l’iPhone, envoie le fichier sur l’iPad (AirDrop, e-mail…), puis « Restaurer » › « Fusionner » sur l’iPad. Les deux plannings sont réunis, sans doublon.</p>
+      </section>
+
+      <section class="set card"><h4>Rappels et alertes</h4>
+        <p class="small">Dans cette version gratuite, les rappels, la fin du minuteur et le report des tâches non cochées s’affichent <b>quand l’app est ouverte</b> (son + message + clochette). Un rappel manqué pendant que l’app était fermée apparaît à la prochaine ouverture (jusqu’à 6 h après).</p>
+        <ul class="states"><li>Bannières iPhone/iPad quand l’app est ouverte <span class="state ${perm === 'granted' ? 'ok' : 'ko'}">${perm === 'granted' ? 'autorisées' : perm === 'denied' ? 'refusées' : 'non demandées'}</span></li></ul>
+        ${perm === 'default' ? '<button class="btn soft block" data-x="perm">Autoriser les bannières</button>' : ''}
+      </section>
+
+      <section class="set card"><h4>Catégories</h4>
+        <div class="cats">${cats.map(c => `<div class="catrow" data-c="${c.id}">
+          <input type="color" value="${c.color}" data-cc aria-label="Couleur"><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
+          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>cochable</span></label>
+          <button class="icon-btn" data-cdel aria-label="Supprimer">🗑</button></div>`).join('')}</div>
+        <button class="btn soft block" data-x="addcat">+ Nouvelle catégorie</button>
+      </section>
+
+      <section class="set card"><h4>Vacances de l’établissement</h4>
+        <p class="muted small">Ajoute chaque période en journée entière dans la catégorie Vacances, avec une date de début et une date de fin.</p>
+        <button class="btn soft block" data-x="vac">+ Ajouter une période de vacances</button>
+      </section>
+
+      <section class="set card"><h4>Calendrier juif — Paris</h4>
+        <p class="small">${esc(H.convention)}</p>
+        <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
+        <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
+      </section>
+      <p class="muted small center">plann’er · version gratuite 1.0</p>`;
+    };
+    draw();
+    const off = S.on(w => { if (w === 'categories') draw(); });
+    const c0 = s.close; s.close = () => { off(); c0(); };
+    s.el.addEventListener('click', async e => {
+      const x = e.target.closest('[data-x]');
+      if (x) {
+        try {
+          switch (x.dataset.x) {
+            case 'export': if (await P.local.exportBackup()) U.toast('Sauvegarde créée ✔︎'); break;
+            case 'perm': await Notification.requestPermission(); break;
+            case 'addcat': S.put('categories', { id: C.uid(), name: 'Nouvelle catégorie', color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), checkable: false, order: 50 + U.categories().length }); S.emit('categories'); break;
+            case 'vac': U.closeAll(); P.itemForm.open(null, { categoryId: 'cat-vacances', kind: 'allday', date: C.parisToday() }); return;
+            case 'hebcal': await H.ensure(+C.parisToday().slice(0, 4), true); U.toast('Calendrier juif rechargé'); break;
+          }
+        } catch (err) { U.toast(err.message); }
+        draw(); return;
+      }
+      const row = e.target.closest('[data-c]');
+      if (row && e.target.closest('[data-cdel]')) {
+        const n = S.list('items').filter(i => i.categoryId === row.dataset.c).length;
+        if (await U.confirmBox('Supprimer la catégorie ?', n ? `${n} élément(s) l’utilisent : ils resteront dans le planning, en gris.` : '', 'Supprimer')) { S.remove('categories', row.dataset.c); S.emit('categories'); }
+      }
+    });
+    s.el.addEventListener('change', async e => {
+      if (e.target.matches('[data-import]')) {
+        const f = e.target.files[0]; e.target.value = '';
+        if (!f) return;
+        const mode = await U.choice('Restaurer la sauvegarde', [
+          { label: 'Fusionner avec ce planning (recommandé)', value: 'merge', primary: true },
+          { label: 'Remplacer tout ce planning', value: 'replace', danger: true },
+          { label: 'Annuler', value: null }], { text: 'Fusionner réunit les deux plannings sans doublon. Remplacer efface ce qui est sur cet appareil.' });
+        if (!mode) return;
+        try { await P.local.importBackup(f, mode); U.toast('Sauvegarde importée ✔︎'); draw(); } catch (err) { U.toast(err.message); }
+        return;
+      }
+      const row = e.target.closest('[data-c]');
+      if (row) {
+        const id = row.dataset.c;
+        if (e.target.matches('[data-cc]')) S.patch('categories', id, { color: e.target.value });
+        if (e.target.matches('[data-cn]') && e.target.value.trim()) S.patch('categories', id, { name: e.target.value.trim() });
+        if (e.target.matches('[data-ck]')) S.patch('categories', id, { checkable: e.target.checked });
+      }
+    });
+  }
+
+  async function open() { if (P.LOCAL) return openLocal();
+    const s = U.sheet('<p class="muted">Chargement…</p>', { title: 'Réglages', full: true });
+    const draw = async () => {
+      const ps = await PUSH.state();
+      let devices = null; try { if (navigator.onLine) devices = (await S.api('/api/push/status')).devices; } catch (e) { /* */ }
+      const cats = U.categories();
+      const cals = S.list('calendars');
+      const st = S.status;
+      const yesno = (b, y, n) => `<span class="state ${b ? 'ok' : 'ko'}">${b ? y : n}</span>`;
+      s.el.innerHTML = `
+      <section class="set card"><h4>Compte</h4>
+        <p><b>${esc(S.email || '')}</b></p>
+        <p class="small">Synchronisation : ${st.syncing ? 'en cours…' : st.lastSync ? 'dernière le ' + new Date(st.lastSync).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' }) : 'jamais'}
+          · ${navigator.onLine ? 'en ligne' : 'hors ligne'} · ${S.pendingCount()} modification(s) en attente${st.error ? ` · <span class="state ko">${esc(st.error)}</span>` : ''}</p>
+        <div class="grid2"><button class="btn soft" data-x="sync">Synchroniser</button><button class="btn danger-soft" data-x="logout">Se déconnecter</button></div>
+      </section>
+
+      <section class="set card"><h4>Notifications</h4>
+        <ul class="states">
+          <li>Ouvert depuis l’écran d’accueil ${yesno(ps.standalone, 'oui', 'non')}</li>
+          <li>Notifications Web Push prises en charge ${yesno(ps.supported, 'oui', 'non')}</li>
+          <li>Autorisation ${yesno(ps.permission === 'granted', 'accordée', ps.permission === 'denied' ? 'refusée' : ps.permission === 'default' ? 'pas encore demandée' : ps.permission)}</li>
+          <li>Cet appareil est abonné ${yesno(ps.subscribed, 'oui', 'non')}</li>
+          <li>Appareils abonnés ${devices ? `<span class="state ${devices.length ? 'ok' : 'ko'}">${devices.length ? devices.map(d => esc(d.device || '?')).join(', ') : 'aucun'}</span>` : '<span class="state">hors ligne</span>'}</li>
+        </ul>
+        <div class="grid2"><button class="btn primary" data-x="push">${ps.subscribed ? 'Réactiver' : 'Activer'}</button><button class="btn soft" data-x="test" ${ps.subscribed ? '' : 'disabled'}>Envoyer un test</button></div>
+        <p class="muted small">Active-les sur l’iPhone <b>et</b> sur l’iPad : chaque rappel est alors envoyé aux deux, et n’apparaît qu’une fois dans la clochette.</p>
+      </section>
+
+      <section class="set card"><h4>Catégories</h4>
+        <div class="cats">${cats.map(c => `<div class="catrow" data-c="${c.id}">
+          <input type="color" value="${c.color}" data-cc aria-label="Couleur"><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
+          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>cochable</span></label>
+          <button class="icon-btn" data-cdel aria-label="Supprimer">🗑</button></div>`).join('')}</div>
+        <button class="btn soft block" data-x="addcat">+ Nouvelle catégorie</button>
+      </section>
+
+      <section class="set card"><h4>Vacances de l’établissement</h4>
+        <p class="muted small">Ajoute chaque période en journée entière dans la catégorie Vacances, avec une date de début et une date de fin.</p>
+        <button class="btn soft block" data-x="vac">+ Ajouter une période de vacances</button>
+      </section>
+
+      <section class="set card"><h4>Calendriers Apple</h4>
+        <p class="muted small">Une app web ne peut pas lire directement le Calendrier de l’iPhone. Pour afficher un calendrier iCloud : app Calendrier › ⓘ à côté du calendrier › active « Calendrier public » › « Partager le lien », puis colle-le ici. Les événements s’affichent en lecture seule, sans doublon. La saisie manuelle reste toujours disponible.</p>
+        <div class="list">${cals.map(c => { const e = PL.ext[c.id]; return `<div class="calrow" data-cal="${c.id}"><input type="color" value="${c.color}" data-calc><div><b>${esc(c.name)}</b><small>${e ? `${e.events.length} événements · ${new Date(e.fetchedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'pas encore chargé'}</small></div><button class="icon-btn" data-calr aria-label="Actualiser">↻</button><button class="icon-btn" data-cald aria-label="Retirer">🗑</button></div>`; }).join('') || '<p class="muted small">Aucun calendrier connecté.</p>'}</div>
+        <form class="addcal"><input name="u" placeholder="webcal://p…-caldav.icloud.com/published/…" autocapitalize="off" inputmode="url"><input name="n" placeholder="Nom (ex. Famille)" maxlength="30"><button class="btn soft block">Connecter</button></form>
+      </section>
+
+      <section class="set card"><h4>Calendrier juif — Paris</h4>
+        <p class="small">${esc(H.convention)}</p>
+        <p class="muted small">Années en cache : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Données : hebcal.com (vérifiable sur la page des horaires de Paris).</p>
+        <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
+      </section>
+      <p class="muted small center">plann’er · version 1.0</p>`;
+    };
+    await draw();
+    const off = S.on(w => { if (w === 'status' || w === 'categories' || w === 'calendars' || w === 'ext') draw(); });
+    const c0 = s.close; s.close = () => { off(); c0(); };
+
+    s.el.addEventListener('click', async e => {
+      const x = e.target.closest('[data-x]');
+      if (x) {
+        try {
+          switch (x.dataset.x) {
+            case 'sync': await S.sync(); U.toast(S.status.error ? S.status.error : 'Synchronisé ✔︎'); break;
+            case 'logout':
+              if (await U.confirmBox('Se déconnecter ?', S.pendingCount() ? 'Des modifications ne sont pas encore synchronisées : elles seront perdues sur cet appareil.' : 'Tes données restent sur ton compte.', 'Se déconnecter')) P.app.logout();
+              return;
+            case 'push': x.disabled = true; await PUSH.enable(); U.toast('Notifications activées ✔︎'); break;
+            case 'test': { const r = await S.api('/api/push/test', { body: {} }); U.toast(r.delivered ? `Test envoyé à ${r.delivered} appareil(s)` : 'Aucun appareil n’a reçu le test'); setTimeout(() => P.notifs.refresh(), 1500); break; }
+            case 'addcat': S.put('categories', { id: C.uid(), name: 'Nouvelle catégorie', color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), checkable: false, order: 50 + U.categories().length }); S.emit('categories'); break;
+            case 'vac': U.closeAll(); P.itemForm.open(null, { categoryId: 'cat-vacances', kind: 'allday', date: C.parisToday() }); return;
+            case 'hebcal': await H.ensure(+C.parisToday().slice(0, 4), true); U.toast('Calendrier juif rechargé'); break;
+          }
+        } catch (err) { U.toast(err.message); }
+        draw(); return;
+      }
+      const row = e.target.closest('[data-c]');
+      if (row && e.target.closest('[data-cdel]')) {
+        const n = S.list('items').filter(i => i.categoryId === row.dataset.c).length;
+        if (await U.confirmBox('Supprimer la catégorie ?', n ? `${n} élément(s) l’utilisent : ils resteront dans le planning, en gris.` : '', 'Supprimer')) { S.remove('categories', row.dataset.c); S.emit('categories'); }
+        return;
+      }
+      const cal = e.target.closest('[data-cal]');
+      if (cal && e.target.closest('[data-calr]')) { try { await PL.refreshCalendar(S.get('calendars', cal.dataset.cal), true); U.toast('Calendrier actualisé'); } catch (err) { U.toast(err.message); } return; }
+      if (cal && e.target.closest('[data-cald]')) { if (await U.confirmBox('Retirer ce calendrier ?', 'Ses événements ne s’afficheront plus dans plann’er.', 'Retirer')) { S.remove('calendars', cal.dataset.cal); delete PL.ext[cal.dataset.cal]; PL.saveExt(); S.emit('calendars'); } }
+    });
+    s.el.addEventListener('change', e => {
+      const row = e.target.closest('[data-c]');
+      if (row) {
+        const id = row.dataset.c;
+        if (e.target.matches('[data-cc]')) S.patch('categories', id, { color: e.target.value });
+        if (e.target.matches('[data-cn]') && e.target.value.trim()) S.patch('categories', id, { name: e.target.value.trim() });
+        if (e.target.matches('[data-ck]')) S.patch('categories', id, { checkable: e.target.checked });
+      }
+      const cal = e.target.closest('[data-cal]');
+      if (cal && e.target.matches('[data-calc]')) S.patch('calendars', cal.dataset.cal, { color: e.target.value });
+    });
+    s.el.addEventListener('submit', async e => {
+      if (!e.target.classList.contains('addcal')) return;
+      e.preventDefault();
+      const url = e.target.u.value.trim(); if (!url) return;
+      const id = C.uid();
+      try {
+        const cal = { id, url, name: e.target.n.value.trim() || 'Calendrier Apple', color: '#5b8def' };
+        const res = await PL.refreshCalendar(cal, true);
+        if (!e.target.n.value.trim() && res.name) cal.name = res.name;
+        S.put('calendars', cal); U.toast(`${res.events.length} événements importés`);
+      } catch (err) { delete PL.ext[id]; U.toast(err.message); }
+      draw();
+    });
+  }
+  P.settings = { open };
+})();
