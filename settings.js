@@ -43,13 +43,19 @@
       const cats = U.categories();
       const last = +localStorage.getItem('planner.lastBackup') || 0;
       const perm = 'Notification' in window ? Notification.permission : 'indisponible';
+      const st = S.status;
       s.el.innerHTML = `
+      ${P.CLOUD ? `<section class="set card"><h4>Compte et synchronisation</h4>
+        <p><b>${esc(S.email || (P.cloud.user && P.cloud.user.email) || '')}</b></p>
+        <p class="small">${st.error ? `<span class="state ko">${esc(st.error)}</span>` : st.syncing ? 'Synchronisation en cours…' : navigator.onLine ? `<span class="state ok">Synchronisé</span>${st.lastSync ? ' · ' + new Date(st.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}` : 'Hors ligne : les modifications partiront au retour du réseau'} · ${S.pendingCount()} en attente</p>
+        <p class="muted small">Le même planning sur l’iPhone et l’iPad, mis à jour tout seul. Connecte-toi avec le même e-mail et le même mot de passe sur chaque appareil.</p>
+        <button class="btn danger-soft block" data-x="logout">Se déconnecter</button></section>` : ''}
       <section class="set card"><h4>Sauvegarde</h4>
-        <p class="small">Le planning est enregistré <b>uniquement sur cet appareil</b>. Fais une sauvegarde régulièrement (par exemple chaque dimanche) et garde le fichier dans l’app Fichiers ou envoie-le-toi par e-mail.</p>
+        <p class="small">${P.CLOUD ? 'Ton planning est copié en ligne automatiquement. Tu peux aussi garder un fichier de sauvegarde, par sécurité.' : 'Le planning est enregistré <b>uniquement sur cet appareil</b>. Fais une sauvegarde régulièrement (par exemple chaque dimanche) et garde le fichier dans l’app Fichiers ou envoie-le-toi par e-mail.'}</p>
         <p class="small">Dernière sauvegarde : ${last ? new Date(last).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '<span class="state ko">jamais</span>'}</p>
         <button class="btn primary block" data-x="export">Sauvegarder</button>
         <label class="btn soft block" style="cursor:pointer">Restaurer ou fusionner une sauvegarde<input type="file" accept=".json,application/json" data-import hidden></label>
-        <p class="muted small">Pour retrouver le planning de l’iPhone sur l’iPad : sauvegarde sur l’iPhone, envoie le fichier sur l’iPad (AirDrop, e-mail…), puis « Restaurer » › « Fusionner » sur l’iPad. Les deux plannings sont réunis, sans doublon.</p>
+        ${P.CLOUD ? '' : '<p class="muted small">Pour retrouver le planning de l’iPhone sur l’iPad : sauvegarde sur l’iPhone, envoie le fichier sur l’iPad (AirDrop, e-mail…), puis « Restaurer » › « Fusionner » sur l’iPad. Les deux plannings sont réunis, sans doublon.</p>'}
       </section>
 
       <section class="set card"><h4>Rappels et alertes</h4>
@@ -76,16 +82,17 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version gratuite 1.0</p>`;
+      <p class="muted small center">plann’er · version 1.1</p>`;
     };
     draw();
-    const off = S.on(w => { if (w === 'categories') draw(); });
+    const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });
     const c0 = s.close; s.close = () => { off(); c0(); };
     s.el.addEventListener('click', async e => {
       const x = e.target.closest('[data-x]');
       if (x) {
         try {
           switch (x.dataset.x) {
+            case 'logout': if (await U.confirmBox('Se déconnecter ?', S.pendingCount() ? 'Des modifications ne sont pas encore envoyées : elles seront perdues sur cet appareil.' : 'Ton planning reste en ligne : il reviendra quand tu te reconnecteras.', 'Se déconnecter')) P.app.logout(); return;
             case 'export': if (await P.local.exportBackup()) U.toast('Sauvegarde créée ✔︎'); break;
             case 'perm': await Notification.requestPermission(); break;
             case 'addcat': S.put('categories', { id: C.uid(), name: 'Nouvelle catégorie', color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), checkable: false, order: 50 + U.categories().length }); S.emit('categories'); break;

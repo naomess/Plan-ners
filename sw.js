@@ -1,6 +1,6 @@
 /* plann'er (version gratuite) — service worker : app disponible hors ligne */
-const VERSION = 'planner-local-v1.0.0';
-const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest',
+const VERSION = 'planner-sync-v1.1.0';
+const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'config.js', 'firebase-bundle.js', 'sync.js',
   'core.js', 'store.js', 'hebcal.js', 'ui.js', 'planner.js', 'home.js', 'itemform.js',
   'timer.js', 'business.js', 'shortcuts.js', 'settings.js', 'local.js', 'app.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
@@ -16,6 +16,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.endsWith('/config.js')) { e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(VERSION).then(ca => ca.put(e.request, c)); return r; }).catch(() => caches.match(e.request))); return; }
   const home = new URL('./', self.registration.scope).href;
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(VERSION).then(ca => ca.put(home, c)); return r; }).catch(() => caches.match(home)));

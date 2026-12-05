@@ -43,7 +43,12 @@
       }
       if (q.get('unscheduled')) { this.go('home'); P.home.openUnscheduled(); }
     },
-    logout() {
+    async logout() {
+      if (P.CLOUD && P.cloud) {
+        await P.cloud.signOut();
+        Object.keys(localStorage).filter(k => k.startsWith('planner.')).forEach(k => localStorage.removeItem(k));
+        location.reload(); return;
+      }
       S.api('/api/auth/logout', { body: {} }).catch(() => {});
       Object.keys(localStorage).filter(k => k.startsWith('planner.')).forEach(k => localStorage.removeItem(k));
       location.href = '/';
@@ -94,8 +99,39 @@
     });
   }
 
+  function cloudLogin() {
+    document.body.innerHTML = `<div class="login">
+      <div class="logo"><img src="icon-192.png" alt="" width="84" height="84"></div>
+      <h1>plann<span>’</span>er</h1>
+      <p class="muted">Connecte-toi pour retrouver ton planning sur l’iPhone et l’iPad.</p>
+      <form id="cf"><input type="email" name="email" placeholder="Adresse e-mail" required autocomplete="email" inputmode="email" autocapitalize="off">
+        <input type="password" name="pw" placeholder="Mot de passe (6 caractères min.)" required minlength="6" autocomplete="current-password">
+        <button class="btn primary block" data-m="in">Se connecter</button>
+        <button type="button" class="btn soft block" data-m="up">Créer mon compte (première fois)</button>
+        <button type="button" class="btn ghost block" data-m="reset">Mot de passe oublié</button></form>
+      <p class="err" hidden></p><p class="ok-msg muted small" hidden></p></div>`;
+    const f = document.getElementById('cf'), err = document.querySelector('.login .err'), ok = document.querySelector('.login .ok-msg');
+    const MSG = { 'auth/invalid-credential': 'E-mail ou mot de passe incorrect.', 'auth/wrong-password': 'Mot de passe incorrect.', 'auth/user-not-found': 'Aucun compte avec cette adresse : touche « Créer mon compte ».',
+      'auth/email-already-in-use': 'Un compte existe déjà avec cette adresse : touche « Se connecter ».', 'auth/weak-password': 'Mot de passe trop court (6 caractères minimum).', 'auth/invalid-email': 'Adresse e-mail invalide.',
+      'auth/network-request-failed': 'Pas de connexion internet.', 'auth/too-many-requests': 'Trop d’essais, réessaie dans quelques minutes.', 'auth/operation-not-allowed': 'La connexion par e-mail n’est pas activée dans Firebase.' };
+    const show = (e, m) => { err.hidden = !e; err.textContent = e ? (MSG[e.code] || e.message) : ''; ok.hidden = !m; ok.textContent = m || ''; };
+    const go = async mode => {
+      const email = f.email.value.trim(), pw = f.pw.value;
+      show(null);
+      try {
+        if (mode === 'reset') { if (!email) { show({ message: 'Tape ton adresse e-mail.' }); return; } await P.cloud.reset(email); show(null, 'E-mail de réinitialisation envoyé (regarde aussi les spams).'); return; }
+        if (!f.reportValidity()) return;
+        if (mode === 'up') await P.cloud.signUp(email, pw); else await P.cloud.signIn(email, pw);
+        localStorage.setItem('planner.email', email); S.email = email;
+        start(); P.cloud.start();
+      } catch (e) { show(e); }
+    };
+    f.addEventListener('submit', e => { e.preventDefault(); go('in'); });
+    f.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && b.type === 'button') go(b.dataset.m); });
+  }
+
   function start() {
-    S.ensureDefaults();
+    if (!P.CLOUD) S.ensureDefaults();
     shell();
     const q = new URLSearchParams(location.search);
     A.go(q.get('tab') && MOUNT[q.get('tab')] ? q.get('tab') : 'home');
@@ -120,5 +156,7 @@
   }
 
   S.load();
-  if (P.LOCAL || S.token) start(); else login();
+  if (P.CLOUD && P.cloud) {
+    P.cloud.ready().then(u => { if (u) { start(); P.cloud.start(); } else cloudLogin(); });
+  } else if (P.LOCAL || S.token) start(); else login();
 })();

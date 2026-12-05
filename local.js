@@ -86,10 +86,11 @@
         for (const [id, rec] of Object.entries(inc)) {
           const cur = S.data[col][id];
           S.data[col][id] = cur ? C.merge(cur, rec) : JSON.parse(JSON.stringify(rec));
+          if (P.CLOUD) S.dirty[col + '|' + id] = Date.now() + n;
           n++;
         }
       }
-      S.persist(true); S.emit('remote');
+      S.persist(true); S.emit('remote'); if (P.CLOUD) S.scheduleSync(300);
       return n;
     },
   };
