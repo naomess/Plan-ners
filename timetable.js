@@ -76,6 +76,11 @@
     // contrôles et épreuves de ce jour → étiquette sur le cours de la matière
     const evals = PL.instances(d, d, { all: true }).filter(i => (i.categoryId === 'cat-controles' || i.categoryId === 'cat-epreuves') && i.date === d);
     for (const ev of evals) {
+      // épreuve commune avec horaire : les cours du créneau sont grisés et barrés
+      if (ev.categoryId === 'cat-epreuves' && ev.kind === 'timed' && ev.start && ev.end) {
+        list.forEach(c => { if (c.start < ev.end && c.end > ev.start) { c.perm = true; c.exam = true; } });
+        continue;
+      }
       const t = ' ' + norm(ev.title) + ' ';
       let match = null;
       if (ev.kind === 'timed' && ev.start) match = list.find(c => !c.perm && c.start <= ev.start && c.end > ev.start);
