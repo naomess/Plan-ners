@@ -2,7 +2,7 @@
 (function () {
   const C = window.PCore;
   const P = window.P = window.P || {};
-  const COLS = ['items', 'occ', 'categories', 'products', 'sales', 'expenses', 'shortcuts', 'timers', 'reports', 'calendars', 'settings', 'folders', 'photos', 'notes', 'tasklists'];
+  const COLS = ['items', 'occ', 'categories', 'products', 'sales', 'expenses', 'shortcuts', 'timers', 'reports', 'calendars', 'settings', 'folders', 'photos', 'notes', 'tasklists', 'courses', 'courseov'];
   const KEY = 'planner.v1';
 
   const DEFAULT_CATS = [
@@ -144,6 +144,7 @@
         });
         this.put('settings', { id: 'defaults', done: true }, { silent: true });
       }
+      if (P.timetable && !this.data.settings.timetable) { P.timetable.seed(); changed = true; }
       if (changed) this.emit('categories');
     },
 

@@ -10,7 +10,8 @@
       const set = new Set(cats());
       let total = 0, done = 0;
       for (const i of PL.instances(day, day, { all: true })) {
-        if (!set.has(i.categoryId) || i.kind !== 'timed' || !i.start || i.date !== day || i.item.readonly) continue;
+        if (!set.has(i.categoryId) || i.date !== day || i.item.readonly) continue;
+        if (!(i.kind === 'timed' && i.start) && !(+i.duration > 0)) continue;
         const d = PL.duration(i) || 0; total += d; if (i.done) done += d;
       }
       return { total, done, pct: total ? Math.round(done / total * 100) : 100 };
@@ -19,11 +20,11 @@
     fmtH,
     card() {
       const r = PR.compute();
-      return `<section class="card prog" data-prog>
+      return `<section class="card dayprog" data-prog>
         <div class="prog-ring" style="--p:${r.pct * 3.6}deg"><b>${r.pct}<small>%</small></b></div>
         <div class="prog-txt"><small>Aujourd’hui · ${esc(PR.label())}</small>
           <b>${r.total ? `${fmtH(r.done)} sur ${fmtH(r.total)}` : 'Rien de prévu'}</b>
-          <span>${r.total ? (r.pct >= 100 ? 'Tout est fait, bravo ! 🎉' : 'travaillées (tâches avec horaire cochées)') : 'aucune tâche avec horaire aujourd’hui'}</span></div>
+          <span>${r.total ? (r.pct >= 100 ? 'Tout est fait, bravo ! 🎉' : 'travaillées') : 'aucune tâche avec horaire ou durée aujourd’hui'}</span></div>
         <button class="icon-btn" data-progset aria-label="Choisir les catégories">⚙︎</button></section>`;
     },
     bar() {
@@ -32,7 +33,7 @@
     },
     settings() {
       const cur = new Set(cats());
-      const s = U.sheet(`<p class="muted small">Le pourcentage compte les heures des tâches <b>avec horaire</b> cochées aujourd’hui, par rapport aux heures prévues. Sans tâche prévue : 100 %.</p>
+      const s = U.sheet(`<p class="muted small">Le pourcentage compte les heures des tâches <b>avec horaire ou avec une durée</b> cochées aujourd’hui, par rapport aux heures prévues. Sans tâche prévue : 100 %.</p>
         <div class="flist">${U.categories().map(c => `<label class="frow"><i class="sw" style="background:${c.color}"></i><span>${esc(c.name)}</span><input type="checkbox" class="switch" data-pc2="${c.id}" ${cur.has(c.id) ? 'checked' : ''}></label>`).join('')}</div>
         <button class="btn primary block" data-ok>Enregistrer</button>`, { title: 'Catégories comptées', cls: 'small' });
       s.el.querySelector('[data-ok]').onclick = () => {

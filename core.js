@@ -95,7 +95,7 @@
     return out;
   }
 
-  const OVR = ['date', 'endDate', 'kind', 'start', 'end', 'title', 'priority', 'warn', 'notes', 'reminder', 'categoryId'];
+  const OVR = ['date', 'endDate', 'kind', 'start', 'end', 'title', 'priority', 'warn', 'notes', 'reminder', 'categoryId', 'duration'];
   function buildInstance(item, origDate, occ) {
     const o = (occ && occ.override) || {};
     const pick = k => (o[k] !== undefined ? o[k] : item[k]);

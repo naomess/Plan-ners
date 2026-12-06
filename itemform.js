@@ -50,6 +50,9 @@
         <div class="field"><label>Date</label><input type="date" name="date" value="${f.date}"></div>
         <p class="muted small kind-lock" hidden>Format fixé par la catégorie (modifiable dans ⚙︎ › Catégories).</p>
         <div class="seg kinds">${[['none', 'Sans heure'], ['allday', 'Journée entière'], ['timed', 'Horaire']].map(([k, l]) => `<button type="button" data-kind="${k}" class="${f.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="k-dur" ${f.kind === 'timed' ? 'hidden' : ''}><label class="frow"><span>Définir une durée <small class="muted">(sans heure précise)</small></span><input type="checkbox" class="switch" id="durOn" ${item && +item.duration > 0 ? 'checked' : ''}></label>
+          <div class="inline dur-box" ${item && +item.duration > 0 ? '' : 'hidden'}><input type="number" class="num" name="dur2" min="1" max="1440" inputmode="numeric" value="${(item && +item.duration) || 60}"><span>minutes</span>
+            ${[15, 30, 45, 60, 90, 120].map(m => `<button type="button" class="pill small" data-dur="${m}">${m < 60 ? m + ' min' : (m / 60) + ' h' + (m % 60 ? '30' : '')}</button>`).join('')}</div></div>
         <div class="k-allday" ${f.kind === 'allday' ? '' : 'hidden'}><div class="field"><label>Jusqu’au (plusieurs jours, facultatif)</label><input type="date" name="endDate" value="${f.endDate || ''}" min="${f.date}"></div></div>
         <div class="k-timed grid3" ${f.kind === 'timed' ? '' : 'hidden'}>
           <div class="field"><label>Début</label><input type="time" name="start" value="${f.start}" step="300"></div>
@@ -104,13 +107,15 @@
       if (cat) { f.categoryId = cat.dataset.cat; form.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b === cat)); applyCat(true); return; }
       if (e.target.closest('[data-morecats]')) { form.querySelectorAll('[data-cat]').forEach(b => { b.hidden = false; }); e.target.closest('[data-morecats]').hidden = true; return; }
       const k = e.target.closest('[data-kind]');
-      if (k) { if (k.disabled) return; f.kind = k.dataset.kind; form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k)); q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; return; }
+      if (k) { if (k.disabled) return; f.kind = k.dataset.kind; form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k)); q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; q('.k-dur').hidden = f.kind === 'timed'; return; }
+      const dz = e.target.closest('[data-dur]'); if (dz) { q('[name=dur2]').value = dz.dataset.dur; return; }
       const wd = e.target.closest('[data-wd]'); if (wd) { wd.classList.toggle('on'); return; }
       const mk = e.target.closest('[data-mark]'); if (mk) { f[mk.dataset.mark] = !f[mk.dataset.mark]; mk.classList.toggle('on'); return; }
       const a = e.target.closest('[data-a]'); if (a) action(a.dataset.a);
     });
     q('#dated').addEventListener('change', e => { f.dated = e.target.checked; q('.when').hidden = !f.dated; q('.undated-hint').hidden = f.dated; });
     q('#remOn').addEventListener('change', e => { q('.rem').hidden = !e.target.checked; });
+    q('#durOn').addEventListener('change', e => { q('.dur-box').hidden = !e.target.checked; });
     // réglages de la catégorie : format imposé et rappel automatique
     const DAYTXT = { 0: 'le jour même', 1: 'la veille', 2: '2 jours avant', 7: '1 semaine avant' };
     function applyCat(changed) {
@@ -119,7 +124,7 @@
       if (forced && (changed || isNew)) {
         f.kind = forced;
         form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === forced));
-        q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed';
+        q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; q('.k-dur').hidden = f.kind === 'timed';
       }
       form.querySelectorAll('[data-kind]').forEach(b => { b.disabled = !!forced && b.dataset.kind !== forced; });
       q('.kind-lock').hidden = !forced;
@@ -145,7 +150,7 @@
         title: v('title').trim(), categoryId: f.categoryId, priority: f.priority, warn: f.warn,
         notes: v('notes').trim() || null, productId: v('productId') || (f.productId && !products.length ? f.productId : null),
       };
-      if (!f.dated) return Object.assign(out, { date: null, endDate: null, kind: f.kind === 'timed' ? 'none' : f.kind, recurrence: null, reminder: null });
+      if (!f.dated) return Object.assign(out, { date: null, endDate: null, kind: f.kind === 'timed' ? 'none' : f.kind, recurrence: null, reminder: null, duration: q('#durOn').checked ? Math.max(1, Math.round(+v('dur2') || 0)) : null });
       out.date = v('date') || today;
       out.kind = f.kind;
       out.endDate = f.kind === 'allday' && v('endDate') && v('endDate') > out.date ? v('endDate') : null;
@@ -154,6 +159,7 @@
         out.end = v('end') || C.fromMin(C.toMin(out.start) + 60);
         if (C.toMin(out.end) <= C.toMin(out.start)) out.end = C.fromMin(Math.min(1439, C.toMin(out.start) + (+v('dur') || 30)));
       } else { out.start = null; out.end = null; }
+      out.duration = f.kind !== 'timed' && q('#durOn').checked ? Math.max(1, Math.round(+v('dur2') || 0)) : null;
       let rec = null;
       const wdNow = C.weekday(out.date);
       if (preset === 'daily') rec = { freq: 'daily', interval: 1, days: [] };

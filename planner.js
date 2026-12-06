@@ -70,7 +70,22 @@
       return S.list('items').filter(i => !i.date).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a._t && b._t ? (a._t.title || 0) - (b._t.title || 0) : 0));
     },
     isCheckable(catId) { return C.isCheckable(S.data.categories, catId); },
-    duration(i) { return i.kind === 'timed' && i.start && i.end ? Math.max(1, C.toMin(i.end) - C.toMin(i.start)) : null; },
+    duration(i) { return i.kind === 'timed' && i.start && i.end ? Math.max(1, C.toMin(i.end) - C.toMin(i.start)) : (i.kind !== 'timed' && +i.duration > 0 ? +i.duration : null); },
+    // début de semaine choisi : un jour fixe (0 = dimanche … 6 = samedi) ou « à partir d'aujourd'hui »
+    weekMode() { const r = S.get('settings', 'weekstart'); return r && r.mode != null ? r.mode : 1; },
+    weekStart(d) {
+      const m = this.weekMode();
+      if (m === 'today') { const t = C.parisToday(); return C.addDays(t, Math.floor(C.diffDays(t, d) / 7) * 7); }
+      return C.addDays(d, -((C.weekday(d) - (+m) + 7) % 7));
+    },
+    weekModeLabel() { const m = this.weekMode(); return m === 'today' ? 'aujourd’hui' : P.ui.DAYS[+m]; },
+    async pickWeekStart() {
+      const v = await P.ui.choice('Début de la semaine', [
+        { label: 'À partir d’aujourd’hui (7 prochains jours)', value: 'today', primary: this.weekMode() === 'today' },
+        ...[1, 2, 3, 4, 5, 6, 0].map(d => ({ label: P.ui.cap(P.ui.DAYS[d]), value: d, primary: this.weekMode() === d })),
+        { label: 'Annuler', value: null }]);
+      if (v !== null && v !== undefined) S.put('settings', { id: 'weekstart', mode: v });
+    },
 
     /* ---------- Modifications ---------- */
     occId: (itemId, d) => itemId + '|' + d,

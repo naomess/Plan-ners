@@ -51,7 +51,8 @@
   /* ======================= JOURNÉE ======================= */
   function chip(inst) {
     const checkable = !inst.item.readonly;
-    const span = inst.endDate && inst.endDate !== inst.date ? `<small>${U.fmtShort(inst.date)} → ${U.fmtShort(inst.endDate)}</small>` : (inst.kind === 'allday' ? '<small>Journée entière</small>' : '');
+    let span = inst.endDate && inst.endDate !== inst.date ? `<small>${U.fmtShort(inst.date)} → ${U.fmtShort(inst.endDate)}</small>` : (inst.kind === 'allday' ? '<small>Journée entière</small>' : '');
+    if (+inst.duration > 0) span = span ? span.replace('</small>', ' · ' + P.progress.fmtH(+inst.duration) + '</small>') : `<small>${P.progress.fmtH(+inst.duration)}</small>`;
     return `<div class="row-item ${inst.done ? 'done' : ''} ${inst.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(inst.categoryId)}" data-key="${esc(inst.key)}">
       ${checkable ? `<button class="check ${inst.done ? 'on' : ''}" data-check="${esc(inst.key)}" aria-label="Cocher"></button>` : '<span class="bar"></span>'}
       <div class="ri-txt"><span class="ri-title">${inst.priority ? '<i class="prio"></i>' : ''}${esc(inst.title)}${inst.warn ? ' <span class="warn">⚠️</span>' : ''}</span>${span}</div>
@@ -199,7 +200,7 @@
   /* ======================= SEMAINE ======================= */
   function renderWeek(v) {
     v.className = 'homeview week';
-    const start = C.mondayOf(st.date), end = C.addDays(start, 6), today = C.parisToday();
+    const start = PL.weekStart(st.date), end = C.addDays(start, 6), today = C.parisToday();
     const all = PL.instances(start, end);
     const [, m1, d1] = start.split('-').map(Number), [, m2, d2] = end.split('-').map(Number);
     let cols = '';
@@ -218,8 +219,9 @@
     }
     v.innerHTML = `<div class="daynav">
         <button class="icon-btn" data-wnav="-7" aria-label="Semaine précédente">‹</button>
-        <div class="dtitle"><h2>Du ${d1}${m1 !== m2 ? ' ' + U.MONTHS[m1 - 1] : ''} au ${d2} ${U.MONTHS[m2 - 1]}</h2>${C.mondayOf(today) === start ? '<small>Cette semaine</small>' : '<small class="link" data-act="today">Revenir à cette semaine</small>'}</div>
+        <div class="dtitle"><h2>Du ${d1}${m1 !== m2 ? ' ' + U.MONTHS[m1 - 1] : ''} au ${d2} ${U.MONTHS[m2 - 1]}</h2>${PL.weekStart(today) === start ? '<small>Cette semaine</small>' : '<small class="link" data-act="today">Revenir à cette semaine</small>'}</div>
         <button class="icon-btn" data-wnav="7" aria-label="Semaine suivante">›</button></div>
+      <button class="pill small ghost wstart" data-act="wstart">Début : ${PL.weekModeLabel()} ▾</button>
       <div class="wgrid home-week">${cols}</div>`;
   }
 
@@ -468,12 +470,13 @@
       const sc = t.closest('.side-unsched [data-ucheck]'); if (sc) { PL.toggleItemDone(S.get('items', sc.dataset.ucheck)); return; }
       const act = t.closest('[data-act]'); if (!act) return;
       switch (act.dataset.act) {
-        case 'add': P.itemForm.open(null, { date: st.view === 'day' || st.view === 'week' ? (st.view === 'week' && C.mondayOf(C.parisToday()) === C.mondayOf(st.date) ? C.parisToday() : st.date) : null }); break;
+        case 'add': P.itemForm.open(null, { date: st.view === 'day' || st.view === 'week' ? (st.view === 'week' && PL.weekStart(C.parisToday()) === PL.weekStart(st.date) ? C.parisToday() : st.date) : null }); break;
         case 'unscheduled': openUnscheduled(); break;
         case 'bell': openBell(); break;
         case 'filter': openFilter(); break;
         case 'settings': P.settings.open(); break;
         case 'today': st.date = C.parisToday(); renderView(); break;
+        case 'wstart': PL.pickWeekStart(); break;
         case 'thismonth': st.month = C.parisToday().slice(0, 7); renderView(); break;
         case 'thisyear': st.year = +C.parisToday().slice(0, 4); renderView(); break;
         case 'pickdate': pickDate(); break;

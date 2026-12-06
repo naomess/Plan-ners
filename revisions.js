@@ -10,7 +10,7 @@
   let root, pendingRender = false;
   // étiquettes affichées : les catégories scolaires + celles ajoutées avec ＋
   const shownCats = () => { const ids = CAND.concat([...st.cats].filter(id => !CAND.includes(id))); return ids.filter(id => S.get('categories', id)); };
-  const plusChip = '<button class="cchip more" data-rcatadd aria-label="Ajouter des catégories">＋</button>';
+  const plusChip = '<button class="cchip more" data-rcatadd aria-label="Ajouter des catégories">＋</button><button class="cchip tt-chip" data-ttopen>🗓 Emploi du temps</button>';
   function catsSheet() {
     const s = U.sheet(`<p class="muted small">Choisis les catégories affichées dans la journée et la semaine de l’onglet Révisions.</p>
       <div class="flist">${U.categories().map(c => `<label class="frow"><i class="sw" style="background:${c.color}"></i><span>${esc(c.name)}</span><input type="checkbox" class="switch" data-rc2="${c.id}" ${st.cats.has(c.id) ? 'checked' : ''}></label>`).join('')}</div>
@@ -23,16 +23,33 @@
 
   /* ---------------- Planning ---------------- */
   function layout(timed) {
-    const ev = timed.map(i => { const s = C.toMin(i.start); let e = C.toMin(i.end || i.start); if (e <= s) e = s + 15; return { i, s, e }; });
+    const ev = timed.map(i => { const s = C.toMin(i.start); let e = C.toMin(i.end || i.start); if (e <= s) e = s + 15; return { i, s, e, perm: !!i.perm }; })
+      .sort((a, b) => a.s - b.s || (a.perm ? 1 : 0) - (b.perm ? 1 : 0));
     let cluster = [], clusters = [], maxE = -1;
     for (const x of ev) { if (x.s >= maxE && cluster.length) { clusters.push(cluster); cluster = []; } cluster.push(x); maxE = Math.max(maxE, x.e); }
     if (cluster.length) clusters.push(cluster);
-    for (const cl of clusters) { const cols = []; for (const x of cl) { let c = cols.findIndex(end => end <= x.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = x.e; x.col = c; } cl.forEach(x => { x.ncol = cols.length; }); }
+    for (const cl of clusters) {
+      const cols = []; // chaque colonne = liste d'intervalles ; cours normaux d'abord, Perm ensuite (donc à droite)
+      for (const x of cl.filter(y => !y.perm).concat(cl.filter(y => y.perm))) {
+        let c = cols.findIndex(col => col.every(([a, b]) => b <= x.s || a >= x.e));
+        if (c < 0) { c = cols.length; cols.push([]); }
+        cols[c].push([x.s, x.e]); x.col = c;
+      }
+      cl.forEach(x => { x.ncol = cols.length; });
+    }
     return ev;
   }
+  const TT = () => P.timetable;
+  function courseBlock(c, x, a, ppm) {
+    const top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
+    return `<div class="blk course ${c.perm ? 'perm' : ''} ${c.label ? 'has-eval' : ''} ${hg < 34 ? 'tiny' : ''}" data-course="${c.id}|${c.date}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px)">
+      <div class="blk-in"><span class="b-title">${c.perm ? '<s>' + esc(c.subject) + '</s> <em class="perm-tag">Perm</em>' : esc(c.subject)}${c.warn ? ' ⚠️' : ''}</span><small>${c.start}–${c.end}</small></div>
+      ${c.label ? `<div class="eval-tag">${c.label}</div>` : ''}${c.note && hg >= 34 ? `<div class="c-note">${esc(c.note)}</div>` : ''}</div>`;
+  }
   function weekHTML2() {
-    const start = C.mondayOf(st.date), end = C.addDays(start, 6), today = C.parisToday();
+    const start = PL.weekStart(st.date), end = C.addDays(start, 6), today = C.parisToday();
     const all = PL.instances(start, end, { all: true }).filter(i => st.cats.has(i.categoryId));
+    const showTT = TT() && TT().shown();
     const [, m1, d1] = start.split('-').map(Number), [, m2, d2] = end.split('-').map(Number);
     const title = `Du ${d1}${m1 !== m2 ? ' ' + U.MONTHS[m1 - 1] : ''} au ${d2} ${U.MONTHS[m2 - 1]}`;
     let cols = '';
@@ -41,15 +58,16 @@
       const its = all.filter(i => i.date <= d && (i.endDate || i.date) >= d)
         .sort((a, b) => (a.kind === 'timed' ? 1 : 0) - (b.kind === 'timed' ? 1 : 0) || (a.start || '').localeCompare(b.start || ''));
       cols += `<div class="wcol ${d === today ? 'today' : ''}">
-        <button class="wc-h" data-wopen="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span></button>
-        <div class="wc-items">${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
+        <button class="wc-h" data-wopen="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span>${showTT && C.weekday(d) >= 1 && C.weekday(d) <= 5 && TT().weekType(d) ? `<i class="ab">${TT().weekType(d)}</i>` : ''}</button>
+        <div class="wc-items">${showTT ? TT().coursesOn(d).map(c => `<div class="wi course ${c.perm ? 'perm' : ''}" data-course="${c.id}|${d}"><span><em>${c.start}</em> ${c.perm ? '<s>' + esc(c.subject) + '</s> Perm' : esc(c.subject)}${c.warn ? ' ⚠️' : ''}${c.label ? ` <b class="eval-mini">${c.label}</b>` : ''}</span></div>`).join('') : ''}${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
           ${!i.item.readonly ? `<button class="wck ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
           <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || '<span class="wc-empty">—</span>'}</div></div>`;
     }
     return `<div class="daynav">
         <button class="icon-btn" data-rnav="-7" aria-label="Semaine précédente">‹</button>
-        <div class="dtitle" data-r="today"><h2>${title}</h2>${C.mondayOf(today) === start ? '<small>Cette semaine</small>' : '<small class="link">Revenir à cette semaine</small>'}</div>
+        <div class="dtitle" data-r="today"><h2>${title}</h2>${PL.weekStart(today) === start ? '<small>Cette semaine</small>' : '<small class="link">Revenir à cette semaine</small>'}</div>
         <button class="icon-btn" data-rnav="7" aria-label="Semaine suivante">›</button></div>
+      <button class="pill small ghost wstart" data-wstart>Début : ${PL.weekModeLabel()} ▾</button>
       <div class="wgrid">${cols}</div>`;
   }
   function planHTML() {
@@ -62,23 +80,25 @@
     const list = PL.instances(d, d, { all: true }).filter(i => st.cats.has(i.categoryId));
     const top = list.filter(i => !(i.kind === 'timed' && i.start && i.date === d)).sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || a.title.localeCompare(b.title));
     const timed = list.filter(i => i.kind === 'timed' && i.start && i.date === d).sort((a, b) => a.start.localeCompare(b.start));
+    const courses = TT() && TT().shown() ? TT().coursesOn(d) : [];
     const chips = shownCats().map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
     const row = i => {
       const ck = !i.item.readonly;
       return `<div class="row-item ${i.done ? 'done' : ''} ${i.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
         ${ck ? `<button class="check ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : '<span class="bar"></span>'}
-        <div class="ri-txt"><span class="ri-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' <span class="warn">⚠️</span>' : ''}</span><small>${esc(U.catName(i.categoryId))}${i.kind === 'allday' ? ' · journée entière' : ''}</small></div></div>`;
+        <div class="ri-txt"><span class="ri-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' <span class="warn">⚠️</span>' : ''}</span><small>${esc(U.catName(i.categoryId))}${i.kind === 'allday' ? ' · journée entière' : ''}${+i.duration > 0 ? ' · ' + P.progress.fmtH(+i.duration) : ''}</small></div></div>`;
     };
     let tl = '';
-    if (timed.length) {
+    if (timed.length || courses.length) {
       let a = 24, b = 0;
-      for (const i of timed) { a = Math.min(a, Math.floor(C.toMin(i.start) / 60)); b = Math.max(b, Math.ceil(C.toMin(i.end || i.start) / 60)); }
+      for (const i of timed.concat(courses)) { a = Math.min(a, Math.floor(C.toMin(i.start) / 60)); b = Math.max(b, Math.ceil(C.toMin(i.end || i.start) / 60)); }
       if (b - a < 4) { a = Math.max(0, a - 1); b = Math.min(24, Math.max(b + 1, a + 4)); }
       const ppm = 0.6, H = (b - a) * 60 * ppm;
       let h = '';
       for (let x = a; x <= b; x++) h += `<div class="hour" style="top:${(x - a) * 60 * ppm}px"><span>${String(x % 24).padStart(2, '0')}</span></div>`;
       const now = C.parisNowMin();
-      for (const x of layout(timed)) {
+      for (const x of layout(timed.concat(courses.map(c => Object.assign({ isCourse: true }, c))))) {
+        if (x.i.isCourse) { h += courseBlock(x.i, x, a, ppm); continue; }
         const i = x.i, top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
         const p = d === today ? Math.max(0, Math.min(1, (now - x.s) / (x.e - x.s))) : 0;
         const ck = !i.item.readonly;
@@ -97,7 +117,7 @@
       <div class="cat-chips rchips">${chips}${plusChip}</div>
       ${top.length ? `<div class="list">${top.map(row).join('')}</div>` : ''}
       ${tl}
-      ${!top.length && !timed.length ? '<p class="muted small center">Rien de prévu ce jour-là.</p>' : ''}
+      ${!top.length && !timed.length && !courses.length ? '<p class="muted small center">Rien de prévu ce jour-là.</p>' : ''}
     </section>`;
   }
 
@@ -279,6 +299,9 @@
     el.addEventListener('click', e => {
       const ck = e.target.closest('[data-rcheck]');
       if (ck) { e.stopPropagation(); const inst = P.home.findVisible(ck.dataset.rcheck); if (inst) PL.toggleDone(inst); return; }
+      const co = e.target.closest('[data-course]'); if (co) { const [cid, cd] = co.dataset.course.split('|'); TT().courseSheet(cid, cd); return; }
+      if (e.target.closest('[data-ttopen]')) { TT().manageSheet(); return; }
+      if (e.target.closest('[data-wstart]')) { PL.pickWeekStart(); return; }
       const it = e.target.closest('[data-rkey]'); if (it) { const inst = P.home.findVisible(it.dataset.rkey); if (inst) P.itemForm.open(inst); return; }
       const nv = e.target.closest('[data-rnav]'); if (nv) { st.date = C.addDays(st.date, +nv.dataset.rnav); render(); return; }
       if (e.target.closest('[data-rcatadd]')) { catsSheet(); return; }
