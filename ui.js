@@ -67,22 +67,26 @@
     if (!d && r.offset != null) {
       const o = +r.offset || 0;
       if (!o) return 'au moment même';
-      const h = Math.floor(o / 60), m = o % 60;
-      return (h ? h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : '') : m + ' min') + ' avant';
+      if (o % 60 === 0) return (o / 60) + (o === 60 ? ' heure' : ' heures') + ' avant';
+      return o + ' min avant';
     }
     return (d === 0 ? 'le jour même' : d === 1 ? 'la veille' : d + ' jours avant') + ' à ' + hhmm(r.time || '08:00');
   }
   function remEditor(r) {
     r = r || { daysBefore: 1, time: '18:00' };
     const d = +r.daysBefore || 0;
-    const mode = d ? 'days' : (r.offset != null ? ((+r.offset) ? 'before' : 'at') : 'fixed');
+    const mode = d ? 'before' : (r.offset != null ? 'before' : 'fixed');
     const o = +r.offset || 0;
+    const unit = o && o % 60 === 0 ? 'h' : 'min';
+    const val = unit === 'h' ? o / 60 : o;
     return `<div class="remed">
       <div class="inline"><input type="number" class="num" name="re_d" min="0" max="365" inputmode="numeric" value="${d}"><span class="re-dl"></span></div>
       <div class="inline re-days"><span>à</span><input type="time" name="re_t" value="${r.time || '18:00'}"></div>
       <div class="re-same">
-        <div class="seg small re-modes">${[['at', 'Au moment même'], ['before', 'Avant'], ['fixed', 'À une heure']].map(([k, l]) => `<button type="button" data-rem="${k}" class="${mode === k || (mode === 'days' && k === 'at') ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="inline re-before"><input type="number" class="num" name="re_h" min="0" max="23" inputmode="numeric" value="${Math.floor(o / 60)}"> h <input type="number" class="num" name="re_m" min="0" max="59" inputmode="numeric" value="${o % 60}"> min avant le début</div>
+        <div class="seg small re-modes">${[['before', 'Temps avant'], ['fixed', 'À une heure précise']].map(([k, l]) => `<button type="button" data-rem="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="inline re-before"><input type="number" class="num" name="re_v" min="0" max="999" inputmode="numeric" value="${val}">
+          <select name="re_u" class="re-u"><option value="min" ${unit === 'min' ? 'selected' : ''}>minutes</option><option value="h" ${unit === 'h' ? 'selected' : ''}>heures</option></select><span>avant le début</span></div>
+        <p class="muted small re-ex"></p>
         <div class="inline re-fixed"><span>à</span><input type="time" name="re_t2" value="${r.time || '08:00'}"></div>
         <p class="muted small re-fb">Pour une tâche sans horaire, le rappel arrive le jour même à <input type="time" name="re_fb" value="${r.time || '08:00'}" class="fbt"></p>
       </div></div>`;
@@ -94,10 +98,14 @@
       const d = Math.max(0, +q('[name=re_d]').value || 0);
       q('.re-dl').textContent = d === 0 ? 'jour avant : le jour même' : d === 1 ? 'jour avant : la veille' : 'jours avant';
       q('.re-days').hidden = d === 0; q('.re-same').hidden = d !== 0;
-      const m = (ed.querySelector('[data-rem].on') || {}).dataset ? ed.querySelector('[data-rem].on').dataset.rem : 'at';
-      q('.re-before').hidden = m !== 'before'; q('.re-fixed').hidden = m !== 'fixed'; q('.re-fb').hidden = m === 'fixed';
+      const m = ed.querySelector('[data-rem].on') ? ed.querySelector('[data-rem].on').dataset.rem : 'before';
+      q('.re-before').hidden = m !== 'before'; q('.re-ex').hidden = m !== 'before'; q('.re-fixed').hidden = m !== 'fixed'; q('.re-fb').hidden = m !== 'before';
+      const v = Math.max(0, +q('[name=re_v]').value || 0), u = q('[name=re_u]').value;
+      const off = u === 'h' ? v * 60 : v;
+      const ex = C.fromMin(Math.max(0, 12 * 60 - off));
+      q('.re-ex').textContent = off ? `Exemple : pour une tâche à 12 h, rappel à ${hhmm(ex)}.` : 'Mets 0 pour un rappel au moment même où la tâche commence.';
     };
-    ed.addEventListener('input', upd);
+    ed.addEventListener('input', upd); ed.addEventListener('change', upd);
     ed.addEventListener('click', e => { const b = e.target.closest('[data-rem]'); if (!b) return; ed.querySelectorAll('[data-rem]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
     upd();
   }
@@ -106,10 +114,10 @@
     const q = s => ed.querySelector(s);
     const d = Math.max(0, Math.round(+q('[name=re_d]').value || 0));
     if (d) return { daysBefore: d, time: q('[name=re_t]').value || '18:00', offset: null };
-    const m = ed.querySelector('[data-rem].on').dataset.rem;
+    const m = ed.querySelector('[data-rem].on') ? ed.querySelector('[data-rem].on').dataset.rem : 'before';
     if (m === 'fixed') return { daysBefore: 0, time: q('[name=re_t2]').value || '08:00', offset: null };
-    const off = m === 'at' ? 0 : Math.max(0, (+q('[name=re_h]').value || 0) * 60 + (+q('[name=re_m]').value || 0));
-    return { daysBefore: 0, offset: off, time: q('[name=re_fb]').value || '08:00' };
+    const v = Math.max(0, +q('[name=re_v]').value || 0);
+    return { daysBefore: 0, offset: Math.round(q('[name=re_u]').value === 'h' ? v * 60 : v), time: q('[name=re_fb]').value || '08:00' };
   }
   function closeAll() { [...stack].forEach(s => s.close()); }
 

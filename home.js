@@ -30,7 +30,7 @@
       </header>
       <div class="viewbar">
         <div class="seg" role="tablist">
-          ${[['day', 'Journée'], ['month', 'Mois'], ['year', 'Année']].map(([v, l]) => `<button data-view="${v}" class="${st.view === v ? 'on' : ''}">${l}</button>`).join('')}
+          ${[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']].map(([v, l]) => `<button data-view="${v}" class="${st.view === v ? 'on' : ''}">${l}</button>`).join('')}
         </div>
         <button class="pill ghost ${PL.hidden.size ? 'active' : ''}" data-act="filter">${ICON.layers}<span>Calendriers</span>${PL.hidden.size ? '<i class="dot"></i>' : ''}</button>
       </div>
@@ -43,6 +43,7 @@
     const v = root && root.querySelector('#homeview');
     if (!v) return;
     if (st.view === 'day') renderDay(v);
+    else if (st.view === 'week') renderWeek(v);
     else if (st.view === 'month') renderMonth(v);
     else renderYear(v);
   }
@@ -193,6 +194,33 @@
       return;
     }
     await PL.moveTimed(inst, d.ns);
+  }
+
+  /* ======================= SEMAINE ======================= */
+  function renderWeek(v) {
+    v.className = 'homeview week';
+    const start = C.mondayOf(st.date), end = C.addDays(start, 6), today = C.parisToday();
+    const all = PL.instances(start, end);
+    const [, m1, d1] = start.split('-').map(Number), [, m2, d2] = end.split('-').map(Number);
+    let cols = '';
+    for (let k = 0; k < 7; k++) {
+      const d = C.addDays(start, k);
+      const its = all.filter(i => i.date <= d && (i.endDate || i.date) >= d)
+        .sort((a, b) => (a.kind === 'timed' ? 1 : 0) - (b.kind === 'timed' ? 1 : 0) || (a.start || '').localeCompare(b.start || ''));
+      const j = H.day(d);
+      const jew = j && PL.isVisible('jewish') ? j.holidays.map(h => `<span class="wjew">✡︎ ${esc(h.title)}</span>`).join('') : '';
+      const sh = j && PL.isVisible('shabbat') && (j.candles || j.havdalah) ? `<span class="wjew">${j.candles ? '🕯 ' + j.candles : ''}${j.havdalah ? ' ✨ ' + j.havdalah : ''}</span>` : '';
+      cols += `<div class="wcol ${d === today ? 'today' : ''}">
+        <button class="wc-h" data-day="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span></button>
+        <div class="wc-items">${jew}${sh}${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-wkey="${esc(i.key)}">
+          ${!i.item.readonly ? `<button class="wck ${i.done ? 'on' : ''}" data-check="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
+          <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || (jew || sh ? '' : '<span class="wc-empty">—</span>')}</div></div>`;
+    }
+    v.innerHTML = `<div class="daynav">
+        <button class="icon-btn" data-wnav="-7" aria-label="Semaine précédente">‹</button>
+        <div class="dtitle"><h2>Du ${d1}${m1 !== m2 ? ' ' + U.MONTHS[m1 - 1] : ''} au ${d2} ${U.MONTHS[m2 - 1]}</h2>${C.mondayOf(today) === start ? '<small>Cette semaine</small>' : '<small class="link" data-act="today">Revenir à cette semaine</small>'}</div>
+        <button class="icon-btn" data-wnav="7" aria-label="Semaine suivante">›</button></div>
+      <div class="wgrid home-week">${cols}</div>`;
   }
 
   /* ======================= MOIS ======================= */
@@ -428,6 +456,8 @@
       }
       const vb = t.closest('[data-view]');
       if (vb) { st.view = vb.dataset.view; if (st.view === 'month') st.month = st.date.slice(0, 7); if (st.view === 'year') st.year = +st.date.slice(0, 4); render(); return; }
+      const wn = t.closest('[data-wnav]'); if (wn) { st.date = C.addDays(st.date, +wn.dataset.wnav); renderView(); return; }
+      const wk = t.closest('[data-wkey]'); if (wk) { const inst = findVisible(wk.dataset.wkey); if (inst) P.itemForm.open(inst); return; }
       const nav = t.closest('[data-nav]'); if (nav) { st.date = C.addDays(st.date, +nav.dataset.nav); renderView(); return; }
       const mn = t.closest('[data-mnav]'); if (mn) { const [y, m] = st.month.split('-').map(Number); const dt = new Date(Date.UTC(y, m - 1 + +mn.dataset.mnav, 1)); st.month = C.fmtD(dt).slice(0, 7); renderView(); return; }
       const yn = t.closest('[data-ynav]'); if (yn) { st.year += +yn.dataset.ynav; renderView(); return; }
@@ -438,7 +468,7 @@
       const sc = t.closest('.side-unsched [data-ucheck]'); if (sc) { PL.toggleItemDone(S.get('items', sc.dataset.ucheck)); return; }
       const act = t.closest('[data-act]'); if (!act) return;
       switch (act.dataset.act) {
-        case 'add': P.itemForm.open(null, { date: st.view === 'day' ? st.date : null }); break;
+        case 'add': P.itemForm.open(null, { date: st.view === 'day' || st.view === 'week' ? (st.view === 'week' && C.mondayOf(C.parisToday()) === C.mondayOf(st.date) ? C.parisToday() : st.date) : null }); break;
         case 'unscheduled': openUnscheduled(); break;
         case 'bell': openBell(); break;
         case 'filter': openFilter(); break;
@@ -462,6 +492,7 @@
       if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
       const dir = dx < 0 ? 1 : -1;
       if (st.view === 'day') st.date = C.addDays(st.date, dir);
+      else if (st.view === 'week') st.date = C.addDays(st.date, 7 * dir);
       else if (st.view === 'month') { const [y, m] = st.month.split('-').map(Number); st.month = C.fmtD(new Date(Date.UTC(y, m - 1 + dir, 1))).slice(0, 7); }
       else st.year += dir;
       renderView();

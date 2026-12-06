@@ -11,7 +11,7 @@
   const fmt = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
 
   const SC_NAME = 'Minuteur planner';
-  const iosTimerOn = () => localStorage.getItem('planner.iosTimer') === '1';
+  const iosTimerOn = () => false;
   function launchIosTimer(ms) {
     if (!iosTimerOn()) return;
     const secs = Math.max(1, Math.round(ms / 1000));
@@ -51,7 +51,7 @@
   function card(id) {
     const t = get(id), r = remaining(t), finished = t.state === 'running' && r <= 0;
     const free = id === 'free';
-    if (!free && t.state === 'idle') return `<div class="tcard task empty"><h3>Minuteur de tâche</h3><p class="muted">Ouvre la fiche d’une tâche dans Accueil et touche « ⏱ Minuteur ». Il reprend la durée prévue au planning.</p></div>`;
+    if (!free && t.state === 'idle') return '';
     const pct = t.durationMs ? (1 - r / t.durationMs) : 0;
     const item = t.itemId && S.get('items', t.itemId);
     return `<div class="tcard ${free ? 'free' : 'task'} ${finished ? 'finished' : ''}" data-t="${id}">
@@ -73,15 +73,43 @@
   }
   function render(el) {
     root = el || root;
-    const pl = S.get('settings', 'spotify');
+    const pls = playlists();
     root.innerHTML = `<header class="topbar plain"><div class="brand">Chronomètre</div>
         <button class="spot-btn" data-ta="spotify" aria-label="Ouvrir Spotify"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=64" alt="" onerror="this.remove()">Spotify</button></header>
       <div class="timers">${card('free')}${card('task')}</div>
-      <div class="card spot-card"><div class="spot-row"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=128" alt="" onerror="this.remove()"><div><b>Musique</b><small class="muted">${pl && pl.url ? 'Ta playlist est prête.' : 'Ajoute ta playlist pour l’ouvrir en un geste.'}</small></div></div>
-        <div class="grid2">${pl && pl.url ? '<button class="btn primary" data-ta="playlist">▶︎ Ma playlist</button>' : '<button class="btn primary" data-ta="spotify">Ouvrir Spotify</button>'}<button class="btn soft" data-ta="setplaylist">${pl && pl.url ? 'Changer la playlist' : 'Choisir ma playlist'}</button></div></div>
-      <div class="card ios-timer"><label class="frow"><span><b>Alerte même app fermée</b><br><small class="muted">Lance aussi le minuteur de l’iPhone (app Horloge) à chaque démarrage.</small></span><input type="checkbox" class="switch" data-iostimer ${iosTimerOn() ? 'checked' : ''}></label>
-        <button class="btn ghost block" data-ta="ioshelp">Comment l’activer (2 minutes, une seule fois)</button></div>
-      <p class="muted small center">${P.LOCAL ? 'Les deux minuteurs peuvent tourner en même temps. Garde l’app ouverte pour entendre l’alerte de fin.' : 'Les deux minuteurs peuvent tourner en même temps. L’alerte de fin arrive aussi écran verrouillé si les notifications sont activées (Réglages ⚙︎).'}</p>`;
+      <div class="card spot-card"><div class="spot-row"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=128" alt="" onerror="this.remove()"><div><b>Mes playlists</b><small class="muted">${pls.length ? 'Touche une playlist pour l’ouvrir dans Spotify.' : 'Ajoute tes playlists pour les ouvrir en un geste.'}</small></div></div>
+        <div class="pl-list">${pls.map(p => `<div class="pl-row"><button class="pl-play" data-plopen="${p.id}"><span class="pl-ic">▶︎</span><b>${esc(p.name)}</b></button><button class="icon-btn" data-pledit="${p.id}" aria-label="Modifier">✎</button></div>`).join('')}</div>
+        <button class="btn soft block" data-ta="pladd">＋ Ajouter une playlist</button></div>
+
+`;
+  }
+  // playlists Spotify (autant qu'on veut, avec un nom)
+  function playlists() {
+    const r = S.get('settings', 'playlists');
+    if (r && r.items) return r.items;
+    const old = S.get('settings', 'spotify');
+    return old && old.url ? [{ id: 'pl-1', name: 'Ma playlist', url: old.url }] : [];
+  }
+  const savePl = items => S.put('settings', { id: 'playlists', items });
+  function plSheet(id) {
+    const cur = id ? playlists().find(p => p.id === id) : null;
+    const s2 = U.sheet(`<p class="small">Dans Spotify : ouvre la playlist, touche <b>⋯</b> › <b>Partager</b> › <b>Copier le lien</b>, puis colle-le ici.</p>
+      <form><div class="field"><label>Nom</label><input name="n" value="${esc(cur ? cur.name : '')}" placeholder="Ex. Révisions calmes" maxlength="40" required></div>
+      <div class="field"><label>Lien de la playlist</label><input name="u" value="${esc(cur ? cur.url : '')}" placeholder="https://open.spotify.com/playlist/…" autocapitalize="off" inputmode="url" required></div>
+      <button class="btn primary block">${cur ? 'Enregistrer' : 'Ajouter'}</button>
+      ${cur ? '<button type="button" class="btn danger-soft block" data-pldel>Supprimer cette playlist</button>' : ''}</form>`, { title: cur ? 'Modifier la playlist' : 'Nouvelle playlist', cls: 'small form' });
+    const f = s2.el.querySelector('form');
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const n = f.n.value.trim(), u = f.u.value.trim();
+      if (!/^https:\/\/(open\.)?spotify\.(com|link)\//.test(u)) { U.toast('Colle un lien Spotify (https://open.spotify.com/…).'); return; }
+      const items = playlists().slice();
+      if (cur) { const i = items.findIndex(p => p.id === cur.id); items[i] = Object.assign({}, cur, { name: n, url: u }); }
+      else items.push({ id: C.uid(), name: n, url: u });
+      savePl(items); s2.close(); render();
+    });
+    const d = f.querySelector('[data-pldel]');
+    if (d) d.onclick = () => { savePl(playlists().filter(p => p.id !== cur.id)); s2.close(); render(); };
   }
   function iosHelp() {
     U.sheet(`<p class="small">Une app web ne peut pas sonner quand elle est fermée. L’astuce : plann’er lance <b>en même temps</b> le minuteur de l’iPhone, qui, lui, sonne toujours, même écran verrouillé.</p>
@@ -129,22 +157,14 @@
   function bind(el) {
     el.addEventListener('change', e => { if (e.target.matches('[data-iostimer]')) { localStorage.setItem('planner.iosTimer', e.target.checked ? '1' : '0'); if (e.target.checked) U.toast('Pense à créer le raccourci « ' + SC_NAME + ' » (voir « Comment l’activer »).'); } });
     el.addEventListener('click', e => {
+      const po = e.target.closest('[data-plopen]'); if (po) { const p = playlists().find(x => x.id === po.dataset.plopen); if (p) window.open(p.url, '_blank', 'noopener'); return; }
+      const pe = e.target.closest('[data-pledit]'); if (pe) { plSheet(pe.dataset.pledit); return; }
       const fm = e.target.closest('[data-fm]');
       if (fm) { el.querySelector('[name=fm]').value = fm.dataset.fm; el.querySelector('[name=fs]').value = 0; return; }
       const b = e.target.closest('[data-ta]'); if (!b) return;
       if (b.dataset.ta === 'ioshelp') { iosHelp(); return; }
       if (b.dataset.ta === 'spotify') { window.open('https://open.spotify.com/', '_blank', 'noopener'); return; }
-      if (b.dataset.ta === 'playlist') { const pl = S.get('settings', 'spotify'); if (pl && pl.url) window.open(pl.url, '_blank', 'noopener'); return; }
-      if (b.dataset.ta === 'setplaylist') {
-        const pl = S.get('settings', 'spotify');
-        const s2 = U.sheet(`<p class="small">Dans Spotify, ouvre ta playlist, touche <b>⋯</b> › <b>Partager</b> › <b>Copier le lien</b>, puis colle-le ici.</p>
-          <form><input name="u" value="${esc(pl && pl.url ? pl.url : '')}" placeholder="https://open.spotify.com/playlist/…" autocapitalize="off" inputmode="url"><button class="btn primary block">Enregistrer</button>
-          ${pl && pl.url ? '<button type="button" class="btn ghost block" data-clr>Retirer la playlist</button>' : ''}</form>`, { title: 'Ma playlist', cls: 'small form' });
-        const f = s2.el.querySelector('form');
-        f.addEventListener('submit', e2 => { e2.preventDefault(); const u = f.u.value.trim(); if (u && !/^https:\/\/(open\.)?spotify\.(com|link)\//.test(u)) { U.toast('Colle un lien Spotify (https://open.spotify.com/…).'); return; } S.put('settings', { id: 'spotify', url: u || null }); s2.close(); render(); });
-        const c = f.querySelector('[data-clr]'); if (c) c.onclick = () => { S.put('settings', { id: 'spotify', url: null }); s2.close(); render(); };
-        return;
-      }
+      if (b.dataset.ta === 'pladd') { plSheet(null); return; }
       const id = b.closest('[data-t]').dataset.t, t = get(id);
       switch (b.dataset.ta) {
         case 'start': {

@@ -8,6 +8,18 @@
     cats: new Set(JSON.parse(localStorage.getItem('planner.rev.cats') || '["cat-revisions","cat-devoirs","cat-controles"]')),
   };
   let root, pendingRender = false;
+  // étiquettes affichées : les catégories scolaires + celles ajoutées avec ＋
+  const shownCats = () => { const ids = CAND.concat([...st.cats].filter(id => !CAND.includes(id))); return ids.filter(id => S.get('categories', id)); };
+  const plusChip = '<button class="cchip more" data-rcatadd aria-label="Ajouter des catégories">＋</button>';
+  function catsSheet() {
+    const s = U.sheet(`<p class="muted small">Choisis les catégories affichées dans la journée et la semaine de l’onglet Révisions.</p>
+      <div class="flist">${U.categories().map(c => `<label class="frow"><i class="sw" style="background:${c.color}"></i><span>${esc(c.name)}</span><input type="checkbox" class="switch" data-rc2="${c.id}" ${st.cats.has(c.id) ? 'checked' : ''}></label>`).join('')}</div>
+      <button class="btn primary block" data-ok>Enregistrer</button>`, { title: 'Catégories affichées', cls: 'small' });
+    s.el.querySelector('[data-ok]').onclick = () => {
+      st.cats = new Set([...s.el.querySelectorAll('[data-rc2]:checked')].map(x => x.dataset.rc2));
+      localStorage.setItem('planner.rev.cats', JSON.stringify([...st.cats])); s.close(); render();
+    };
+  }
 
   /* ---------------- Planning ---------------- */
   function layout(timed) {
@@ -43,14 +55,14 @@
   function planHTML() {
     const viewSeg = `<div class="seg small rview">${[['day', 'Jour'], ['week', 'Semaine']].map(([k, l]) => `<button data-rview="${k}" class="${st.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (st.view === 'week') {
-      const chips0 = CAND.filter(id => S.get('categories', id)).map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
-      return `<section class="card rplan">${viewSeg}${weekHTML2()}<div class="cat-chips rchips">${chips0}</div></section>`;
+      const chips0 = shownCats().map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
+      return `<section class="card rplan">${viewSeg}${weekHTML2()}<div class="cat-chips rchips">${chips0}${plusChip}</div></section>`;
     }
     const d = st.date, today = C.parisToday();
     const list = PL.instances(d, d, { all: true }).filter(i => st.cats.has(i.categoryId));
     const top = list.filter(i => !(i.kind === 'timed' && i.start && i.date === d)).sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || a.title.localeCompare(b.title));
     const timed = list.filter(i => i.kind === 'timed' && i.start && i.date === d).sort((a, b) => a.start.localeCompare(b.start));
-    const chips = CAND.filter(id => S.get('categories', id)).map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
+    const chips = shownCats().map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
     const row = i => {
       const ck = !i.item.readonly;
       return `<div class="row-item ${i.done ? 'done' : ''} ${i.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
@@ -82,7 +94,7 @@
         <div class="dtitle" data-r="today"><h2>${U.fmtLong(d)}</h2>${d === today ? '<small>Aujourd’hui</small>' : '<small class="link">Revenir à aujourd’hui</small>'}</div>
         <button class="icon-btn" data-rnav="1" aria-label="Jour suivant">›</button>
       </div>
-      <div class="cat-chips rchips">${chips}</div>
+      <div class="cat-chips rchips">${chips}${plusChip}</div>
       ${top.length ? `<div class="list">${top.map(row).join('')}</div>` : ''}
       ${tl}
       ${!top.length && !timed.length ? '<p class="muted small center">Rien de prévu ce jour-là.</p>' : ''}
@@ -269,6 +281,7 @@
       if (ck) { e.stopPropagation(); const inst = P.home.findVisible(ck.dataset.rcheck); if (inst) PL.toggleDone(inst); return; }
       const it = e.target.closest('[data-rkey]'); if (it) { const inst = P.home.findVisible(it.dataset.rkey); if (inst) P.itemForm.open(inst); return; }
       const nv = e.target.closest('[data-rnav]'); if (nv) { st.date = C.addDays(st.date, +nv.dataset.rnav); render(); return; }
+      if (e.target.closest('[data-rcatadd]')) { catsSheet(); return; }
       const rc = e.target.closest('[data-rcat]');
       if (rc) { const id = rc.dataset.rcat; st.cats.has(id) ? st.cats.delete(id) : st.cats.add(id); localStorage.setItem('planner.rev.cats', JSON.stringify([...st.cats])); render(); return; }
       const rv = e.target.closest('[data-rview]'); if (rv) { st.view = rv.dataset.rview; localStorage.setItem('planner.rev.view', st.view); render(); return; }
@@ -282,7 +295,7 @@
       const nd = e.target.closest('[data-ndel]');
       if (nd) { setChecks(nd.dataset.ndel, chk => chk.filter(c => c.id !== nd.dataset.ci)); render(); return; }
       const a = e.target.closest('[data-r]'); if (!a) return;
-      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions', catOnly: CAND });
+      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions', catOnly: shownCats() });
       if (a.dataset.r === 'today') { st.date = C.parisToday(); render(); }
       if (a.dataset.r === 'newfolder') newFolder();
     });

@@ -1,5 +1,5 @@
 /* plann'er (version gratuite) — service worker : app disponible hors ligne */
-const VERSION = 'planner-sync-v1.6.0';
+const VERSION = 'planner-sync-v1.7.1';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'config.js', 'firebase-bundle.js', 'sync.js',
   'core.js', 'store.js', 'hebcal.js', 'ui.js', 'planner.js', 'home.js', 'itemform.js',
   'timer.js', 'business.js', 'shortcuts.js', 'settings.js', 'progress.js', 'photos.js', 'revisions.js', 'local.js', 'app.js',
