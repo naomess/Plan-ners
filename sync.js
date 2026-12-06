@@ -30,7 +30,7 @@
     async prepare(user) {
       const prev = localStorage.getItem('planner.cloud.uid');
       if (prev && prev !== user.uid) await wipeLocal();
-      else if (!prev && !(await CL.allowed(user.email))) await wipeLocal();
+
     },
     wipeLocal,
     user: null, unsub: null,
