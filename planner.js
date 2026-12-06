@@ -69,6 +69,8 @@
     unscheduled() {
       return S.list('items').filter(i => !i.date).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a._t && b._t ? (a._t.title || 0) - (b._t.title || 0) : 0));
     },
+    // rond à cocher dans le planning : seulement les tâches avec un horaire ou une durée
+    canCheck(i) { return !!i && !i.item.readonly && ((i.kind === 'timed' && !!i.start) || +i.duration > 0); },
     isCheckable(catId) { return C.isCheckable(S.data.categories, catId); },
     duration(i) { return i.kind === 'timed' && i.start && i.end ? Math.max(1, C.toMin(i.end) - C.toMin(i.start)) : (i.kind !== 'timed' && +i.duration > 0 ? +i.duration : null); },
     // début de semaine choisi : un jour fixe (0 = dimanche … 6 = samedi) ou « à partir d'aujourd'hui »

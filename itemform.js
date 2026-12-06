@@ -91,7 +91,7 @@
       <div class="form-actions">
         <button class="btn primary block" type="submit">${isNew ? 'Ajouter' : 'Enregistrer'}</button>
         ${!isNew ? `<div class="grid2">
-          <button type="button" class="btn soft" data-a="done">${inst.done ? '↺ Décocher' : '✔︎ Terminé'}</button>
+          ${!inst.date || PL.canCheck(inst) || inst.done ? `<button type="button" class="btn soft" data-a="done">${inst.done ? '↺ Décocher' : '✔︎ Terminé'}</button>` : ''}
           <button type="button" class="btn soft" data-a="timer">⏱ Minuteur</button>
           ${inst.date ? '<button type="button" class="btn soft" data-a="unschedule">↩︎ À planifier</button>' : ''}
           <button type="button" class="btn danger-soft" data-a="delete">Supprimer</button></div>` : ''}

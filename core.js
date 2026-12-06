@@ -162,7 +162,7 @@
   // Tâches cochables encore ouvertes pour une journée (report de minuit)
   function openCheckable(records, day) {
     const st = stateFrom(records);
-    return instancesInRange(st, day, day).filter(i => i.date === day && !i.done && isCheckable(records.categories, i.categoryId));
+    return instancesInRange(st, day, day).filter(i => i.date === day && !i.done && isCheckable(records.categories, i.categoryId) && ((i.kind === 'timed' && i.start) || +i.duration > 0));
   }
 
   // Rappels à envoyer : [{key, fireMs, inst}]

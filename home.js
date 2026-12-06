@@ -50,7 +50,7 @@
 
   /* ======================= JOURNÉE ======================= */
   function chip(inst) {
-    const checkable = !inst.item.readonly;
+    const checkable = PL.canCheck(inst);
     let span = inst.endDate && inst.endDate !== inst.date ? `<small>${U.fmtShort(inst.date)} → ${U.fmtShort(inst.endDate)}</small>` : (inst.kind === 'allday' ? '<small>Journée entière</small>' : '');
     if (+inst.duration > 0) span = span ? span.replace('</small>', ' · ' + P.progress.fmtH(+inst.duration) + '</small>') : `<small>${P.progress.fmtH(+inst.duration)}</small>`;
     return `<div class="row-item ${inst.done ? 'done' : ''} ${inst.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(inst.categoryId)}" data-key="${esc(inst.key)}">
@@ -129,7 +129,7 @@
     for (let h = a; h <= b; h += step) html += `<div class="hour" style="top:${(h - a) * 60 * ppm}px"><span>${String(h % 24).padStart(2, '0')}</span></div>`;
     for (const x of layout(timed)) {
       const i = x.i, top = (x.s - a * 60) * ppm, hgt = Math.max(18, (x.e - x.s) * ppm - 2);
-      const checkable = !i.item.readonly;
+      const checkable = PL.canCheck(i);
       html += `<div class="blk ${i.done ? 'done' : ''} ${hgt < 34 ? 'tiny' : ''} ${i.item.readonly ? 'ro' : ''}" data-key="${esc(i.key)}" data-s="${x.s}" data-e="${x.e}"
         style="top:${top}px;height:${hgt}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px);--c:${U.catColor(i.categoryId)}">
         <div class="fill"></div>
@@ -214,7 +214,7 @@
       cols += `<div class="wcol ${d === today ? 'today' : ''}">
         <button class="wc-h" data-day="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span></button>
         <div class="wc-items">${jew}${sh}${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-wkey="${esc(i.key)}">
-          ${!i.item.readonly ? `<button class="wck ${i.done ? 'on' : ''}" data-check="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
+          ${PL.canCheck(i) ? `<button class="wck ${i.done ? 'on' : ''}" data-check="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
           <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || (jew || sh ? '' : '<span class="wc-empty">—</span>')}</div></div>`;
     }
     v.innerHTML = `<div class="daynav">

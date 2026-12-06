@@ -60,7 +60,7 @@
       cols += `<div class="wcol ${d === today ? 'today' : ''}">
         <button class="wc-h" data-wopen="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span>${showTT && C.weekday(d) >= 1 && C.weekday(d) <= 5 && TT().weekType(d) ? `<i class="ab">${TT().weekType(d)}</i>` : ''}</button>
         <div class="wc-items">${showTT ? TT().coursesOn(d).map(c => `<div class="wi course ${c.perm ? 'perm' : ''}" data-course="${c.id}|${d}"><span><em>${c.start}</em> ${c.perm ? '<s>' + esc(c.subject) + '</s> Perm' : esc(c.subject)}${c.warn ? ' ⚠️' : ''}${c.label ? ` <b class="eval-mini">${c.label}</b>` : ''}</span></div>`).join('') : ''}${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
-          ${!i.item.readonly ? `<button class="wck ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
+          ${PL.canCheck(i) ? `<button class="wck ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
           <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || '<span class="wc-empty">—</span>'}</div></div>`;
     }
     return `<div class="daynav">
@@ -83,7 +83,7 @@
     const courses = TT() && TT().shown() ? TT().coursesOn(d) : [];
     const chips = shownCats().map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
     const row = i => {
-      const ck = !i.item.readonly;
+      const ck = PL.canCheck(i);
       return `<div class="row-item ${i.done ? 'done' : ''} ${i.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
         ${ck ? `<button class="check ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : '<span class="bar"></span>'}
         <div class="ri-txt"><span class="ri-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' <span class="warn">⚠️</span>' : ''}</span><small>${esc(U.catName(i.categoryId))}${i.kind === 'allday' ? ' · journée entière' : ''}${+i.duration > 0 ? ' · ' + P.progress.fmtH(+i.duration) : ''}</small></div></div>`;
@@ -101,7 +101,7 @@
         if (x.i.isCourse) { h += courseBlock(x.i, x, a, ppm); continue; }
         const i = x.i, top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
         const p = d === today ? Math.max(0, Math.min(1, (now - x.s) / (x.e - x.s))) : 0;
-        const ck = !i.item.readonly;
+        const ck = PL.canCheck(i);
         h += `<div class="blk ${i.done ? 'done' : ''} ${hg < 34 ? 'tiny' : ''} ${d === today && now >= x.s && now < x.e ? 'live' : ''}" data-rkey="${esc(i.key)}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px);--c:${U.catColor(i.categoryId)};--p:${p * 100}%">
           <div class="fill"></div><div class="blk-in">${ck ? `<button class="check sm ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}"></button>` : ''}<span class="b-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span><small>${i.start}–${i.end || ''}</small></div></div>`;
       }
