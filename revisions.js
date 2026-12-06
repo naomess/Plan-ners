@@ -290,8 +290,8 @@
     root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><button class="pill" data-r="add">＋ Ajouter</button></header>
       ${P.progress ? P.progress.card() : ''}
       ${planHTML()}
-      <div class="seg rseg">${[['folders', '📁 Dossiers'], ['week', '📝 Ma semaine']].map(([k, l]) => `<button data-rseg="${k}" class="${st.seg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <section class="rlower">${st.seg === 'folders' ? foldersHTML() : weekHTML()}</section>`;
+      <h4 class="section rfold-h">📁 Dossiers</h4>
+      <section class="rlower">${foldersHTML()}</section>`;
     root.querySelectorAll('[data-wday]').forEach(grow);
     root.scrollTop = y;
   }

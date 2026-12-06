@@ -525,3 +525,7 @@ input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background
 .tt-row span { width: 92px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; } .tt-row b { flex: 1; } .tt-row em { font-style: normal; color: var(--rose); }
 .dur-box { flex-wrap: wrap; margin-top: 6px; }
 .screen:not([data-screen="home"]) > * { flex: 0 0 auto !important; }
+
+.homeview.notes { overflow-y: auto; padding-bottom: 90px; }
+.notes-h { margin: 6px 2px 10px; font-size: 22px; }
+.rfold-h { margin: 18px 2px 8px; }

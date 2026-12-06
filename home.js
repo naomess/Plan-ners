@@ -17,6 +17,7 @@
 
   function render(el) {
     root = el || root;
+    if (!el && noteCtl && noteCtl.isEditing()) { noteCtl.markPending(); return; }
     const n = PL.unscheduled().filter(i => !i.done).length;
     const unread = (P.notifs.items || []).filter(x => !x.read).length;
     root.innerHTML = `
@@ -30,7 +31,7 @@
       </header>
       <div class="viewbar">
         <div class="seg" role="tablist">
-          ${[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']].map(([v, l]) => `<button data-view="${v}" class="${st.view === v ? 'on' : ''}">${l}</button>`).join('')}
+          ${[['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année'], ['notes', '📝']].map(([v, l]) => `<button data-view="${v}" class="${st.view === v ? 'on' : ''}">${l}</button>`).join('')}
         </div>
         <button class="pill ghost ${PL.hidden.size ? 'active' : ''}" data-act="filter">${ICON.layers}<span>Calendriers</span>${PL.hidden.size ? '<i class="dot"></i>' : ''}</button>
       </div>
@@ -44,6 +45,7 @@
     if (!v) return;
     if (st.view === 'day') renderDay(v);
     else if (st.view === 'week') renderWeek(v);
+    else if (st.view === 'notes') { v.className = 'homeview notes'; v.innerHTML = `<h2 class="notes-h">Ma semaine</h2>${P.weeknote.html()}`; v.querySelectorAll('[data-wday]').forEach(P.weeknote.grow); }
     else if (st.view === 'month') renderMonth(v);
     else renderYear(v);
   }
@@ -493,6 +495,7 @@
       if (sx == null || document.querySelector('.sheet-wrap')) return;
       const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
       if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+      if (st.view === 'notes') return;
       const dir = dx < 0 ? 1 : -1;
       if (st.view === 'day') st.date = C.addDays(st.date, dir);
       else if (st.view === 'week') st.date = C.addDays(st.date, 7 * dir);
@@ -515,10 +518,10 @@
     return PL.findInstance(itemId, rest.join('|') || null);
   }
 
-  let bound = false;
+  let bound = false, noteCtl = null;
   P.home = {
     st, render, renderView, openUnscheduled, openReport, openBell, findVisible,
-    mount(el) { if (!bound) { bind(el); bound = true; } render(el); },
+    mount(el) { if (!bound) { bind(el); noteCtl = P.weeknote.bind(el, () => { noteCtl = noteCtl; renderView(); }); bound = true; } render(el); },
     tick: updateLive,
   };
   setInterval(() => { if (P.app && P.app.tab === 'home') updateLive(); }, 20000);
