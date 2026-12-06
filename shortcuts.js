@@ -6,11 +6,17 @@
   let root, editing = false;
   const list = () => S.list('shortcuts').sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 
+  function logo(s) {
+    const letter = esc((s.name || '?').trim().charAt(0).toUpperCase());
+    if (/^mailto:/i.test(s.url || '')) return '<span class="sc-emo">✉️</span>';
+    let host = ''; try { host = new URL(s.url).hostname.replace(/^www\./, ''); } catch (e) { return letter; }
+    return `<img class="sc-logo" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()"><b class="sc-letter">${letter}</b>`;
+  }
   function render(el) {
     root = el || root;
     root.innerHTML = `<header class="topbar plain"><div class="brand">Raccourcis</div><button class="pill ghost" data-s="edit">${editing ? 'Terminé' : 'Modifier'}</button></header>
       <div class="sc-grid">${list().map(s => `<button class="sc ${editing ? 'wiggle' : ''}" data-open="${s.id}" style="--c:${s.color || '#ff4f8b'}">
-        <span class="sc-ico">${esc((s.name || '?').trim().charAt(0).toUpperCase())}</span><span class="sc-name">${esc(s.name)}</span>
+        <span class="sc-ico">${logo(s)}</span><span class="sc-name">${esc(s.name)}</span>
         ${editing ? '<i class="sc-edit">✎</i>' : ''}</button>`).join('')}
         <button class="sc add" data-s="add"><span class="sc-ico">+</span><span class="sc-name">Ajouter</span></button></div>
       <p class="muted small center">Si l’app est installée et reconnaît le lien, iOS l’ouvre directement ; sinon le site officiel s’ouvre dans Safari.</p>`;

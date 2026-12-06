@@ -43,11 +43,12 @@
 
     const s = U.sheet(`<form class="iform" autocomplete="off">
       <input class="title-input" name="title" placeholder="Titre" value="${esc(f.title)}" required maxlength="120">
-      <div class="field"><label>Catégorie</label><div class="cat-chips">${cats.map(c => `<button type="button" class="cchip ${c.id === f.categoryId ? 'on' : ''}" data-cat="${c.id}" style="--c:${c.color}">${esc(c.name)}</button>`).join('')}</div></div>
+      <div class="field"><label>Catégorie</label><div class="cat-chips">${cats.map(c => `<button type="button" class="cchip ${c.id === f.categoryId ? 'on' : ''}" data-cat="${c.id}" style="--c:${c.color}" ${opts.catOnly && !opts.catOnly.includes(c.id) && c.id !== f.categoryId ? 'hidden' : ''}>${esc(c.name)}</button>`).join('')}${opts.catOnly ? '<button type="button" class="cchip more" data-morecats aria-label="Autres catégories">＋</button>' : ''}</div></div>
 
       <div class="field row"><label for="dated">Placer dans le planning</label><input type="checkbox" class="switch" id="dated" ${f.dated ? 'checked' : ''}></div>
       <div class="when" ${f.dated ? '' : 'hidden'}>
         <div class="field"><label>Date</label><input type="date" name="date" value="${f.date}"></div>
+        <p class="muted small kind-lock" hidden>Format fixé par la catégorie (modifiable dans ⚙︎ › Catégories).</p>
         <div class="seg kinds">${[['none', 'Sans heure'], ['allday', 'Journée entière'], ['timed', 'Horaire']].map(([k, l]) => `<button type="button" data-kind="${k}" class="${f.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="k-allday" ${f.kind === 'allday' ? '' : 'hidden'}><div class="field"><label>Jusqu’au (plusieurs jours, facultatif)</label><input type="date" name="endDate" value="${f.endDate || ''}" min="${f.date}"></div></div>
         <div class="k-timed grid3" ${f.kind === 'timed' ? '' : 'hidden'}>
@@ -71,7 +72,8 @@
             <input type="date" name="until" value="${(f.rec && f.rec.until) || ''}" ${f.rec && f.rec.until ? '' : 'hidden'}>
             <span class="cnt" ${f.rec && f.rec.count ? '' : 'hidden'}><input type="number" class="num" name="count" min="1" max="999" value="${(f.rec && f.rec.count) || 10}"> fois</span></div></div>
 
-        <div class="field row"><label for="remOn">Rappel</label><input type="checkbox" class="switch" id="remOn" ${f.reminder ? 'checked' : ''}></div>
+        <div class="field row cat-rem" hidden><label for="catRemOn">Rappel de la catégorie <small class="muted cat-rem-txt"></small></label><input type="checkbox" class="switch" id="catRemOn" ${item && item.noCatReminder ? '' : 'checked'}></div>
+        <div class="field row"><label for="remOn" class="rem-lbl">Rappel</label><input type="checkbox" class="switch" id="remOn" ${f.reminder ? 'checked' : ''}></div>
         <div class="rem inline" ${f.reminder ? '' : 'hidden'}>
           <select name="remDays">${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, '1 semaine avant']].map(([v, l]) => `<option value="${v}" ${f.reminder && +f.reminder.daysBefore === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           à <input type="time" name="remTime" value="${(f.reminder && f.reminder.time) || (f.kind === 'timed' ? C.fromMin(C.toMin(f.start) - 15) : '08:00')}">
@@ -102,15 +104,34 @@
     // Interactions
     form.addEventListener('click', e => {
       const cat = e.target.closest('[data-cat]');
-      if (cat) { f.categoryId = cat.dataset.cat; form.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b === cat)); return; }
+      if (cat) { f.categoryId = cat.dataset.cat; form.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b === cat)); applyCat(true); return; }
+      if (e.target.closest('[data-morecats]')) { form.querySelectorAll('[data-cat]').forEach(b => { b.hidden = false; }); e.target.closest('[data-morecats]').hidden = true; return; }
       const k = e.target.closest('[data-kind]');
-      if (k) { f.kind = k.dataset.kind; form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k)); q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; return; }
+      if (k) { if (k.disabled) return; f.kind = k.dataset.kind; form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k)); q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; return; }
       const wd = e.target.closest('[data-wd]'); if (wd) { wd.classList.toggle('on'); return; }
       const mk = e.target.closest('[data-mark]'); if (mk) { f[mk.dataset.mark] = !f[mk.dataset.mark]; mk.classList.toggle('on'); return; }
       const a = e.target.closest('[data-a]'); if (a) action(a.dataset.a);
     });
     q('#dated').addEventListener('change', e => { f.dated = e.target.checked; q('.when').hidden = !f.dated; q('.undated-hint').hidden = f.dated; });
     q('#remOn').addEventListener('change', e => { q('.rem').hidden = !e.target.checked; });
+    // réglages de la catégorie : format imposé et rappel automatique
+    const DAYTXT = { 0: 'le jour même', 1: 'la veille', 2: '2 jours avant', 7: '1 semaine avant' };
+    function applyCat(changed) {
+      const c = S.get('categories', f.categoryId) || {};
+      const forced = ['allday', 'none', 'timed'].includes(c.kind) ? c.kind : null;
+      if (forced && (changed || isNew)) {
+        f.kind = forced;
+        form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === forced));
+        q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed';
+      }
+      form.querySelectorAll('[data-kind]').forEach(b => { b.disabled = !!forced && b.dataset.kind !== forced; });
+      q('.kind-lock').hidden = !forced;
+      const cr = c.reminder && c.reminder.time ? c.reminder : null;
+      q('.cat-rem').hidden = !cr;
+      if (cr) q('.cat-rem-txt').textContent = `(${DAYTXT[+cr.daysBefore] || (cr.daysBefore + ' j avant')} à ${U.hhmm(cr.time)})`;
+      q('.rem-lbl').textContent = cr ? 'Rappel en plus pour cette tâche' : 'Rappel';
+    }
+    applyCat(false);
     q('[name=date]').addEventListener('change', e => { q('[name=endDate]').min = e.target.value; });
     q('[name=preset]').addEventListener('change', e => { preset = e.target.value; q('.custom').hidden = preset !== 'custom'; q('.rec-end').hidden = preset === 'none'; });
     q('[name=freq]').addEventListener('change', e => { q('.wdays').hidden = e.target.value !== 'weekly'; });
@@ -154,6 +175,7 @@
       }
       out.recurrence = rec;
       out.reminder = q('#remOn').checked ? { daysBefore: +v('remDays') || 0, time: v('remTime') || '08:00' } : null;
+      out.noCatReminder = !q('.cat-rem').hidden ? !q('#catRemOn').checked : !!(item && item.noCatReminder);
       return out;
     }
 

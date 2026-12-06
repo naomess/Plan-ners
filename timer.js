@@ -73,8 +73,12 @@
   }
   function render(el) {
     root = el || root;
-    root.innerHTML = `<header class="topbar plain"><div class="brand">Chronomètre</div></header>
+    const pl = S.get('settings', 'spotify');
+    root.innerHTML = `<header class="topbar plain"><div class="brand">Chronomètre</div>
+        <button class="spot-btn" data-ta="spotify" aria-label="Ouvrir Spotify"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=64" alt="" onerror="this.remove()">Spotify</button></header>
       <div class="timers">${card('free')}${card('task')}</div>
+      <div class="card spot-card"><div class="spot-row"><img src="https://www.google.com/s2/favicons?domain=spotify.com&sz=128" alt="" onerror="this.remove()"><div><b>Musique</b><small class="muted">${pl && pl.url ? 'Ta playlist est prête.' : 'Ajoute ta playlist pour l’ouvrir en un geste.'}</small></div></div>
+        <div class="grid2">${pl && pl.url ? '<button class="btn primary" data-ta="playlist">▶︎ Ma playlist</button>' : '<button class="btn primary" data-ta="spotify">Ouvrir Spotify</button>'}<button class="btn soft" data-ta="setplaylist">${pl && pl.url ? 'Changer la playlist' : 'Choisir ma playlist'}</button></div></div>
       <div class="card ios-timer"><label class="frow"><span><b>Alerte même app fermée</b><br><small class="muted">Lance aussi le minuteur de l’iPhone (app Horloge) à chaque démarrage.</small></span><input type="checkbox" class="switch" data-iostimer ${iosTimerOn() ? 'checked' : ''}></label>
         <button class="btn ghost block" data-ta="ioshelp">Comment l’activer (2 minutes, une seule fois)</button></div>
       <p class="muted small center">${P.LOCAL ? 'Les deux minuteurs peuvent tourner en même temps. Garde l’app ouverte pour entendre l’alerte de fin.' : 'Les deux minuteurs peuvent tourner en même temps. L’alerte de fin arrive aussi écran verrouillé si les notifications sont activées (Réglages ⚙︎).'}</p>`;
@@ -101,10 +105,10 @@
     const draw = () => {
       const t = get(id); const r = remaining(t), fin = t.state === 'running' && r <= 0;
       if (t.state === 'idle') { close(); return; }
-      v.innerHTML = `<button class="tbig-x" data-bg="close" aria-label="Réduire">✕</button>
-        <div class="tbig-t">${esc(id === 'free' ? 'Minuteur libre' : (t.title || 'Minuteur de tâche'))}</div>
-        <div class="tbig-d ${fin ? 'fin' : ''}" data-bigd>${fin ? '00:00' : fmt(r)}</div>
-        <div class="tbig-b">${t.state === 'running' && !fin ? '<button class="btn big" data-bg="pause">Pause</button>' : ''}${t.state === 'paused' ? '<button class="btn big" data-bg="resume">Reprendre</button>' : ''}${fin ? '<button class="btn big" data-bg="ok">OK</button>' : ''}</div>`;
+      v.innerHTML = `<div class="tbig-d ${fin ? 'fin' : ''}" data-bigd>${fin ? '00:00' : fmt(r)}</div>
+        <div class="tbig-ctl" ${v._ctl || fin ? '' : 'hidden'}>
+          ${t.state === 'running' && !fin ? '<button class="btn big" data-bg="pause">Pause</button>' : ''}${t.state === 'paused' ? '<button class="btn big" data-bg="resume">Reprendre</button>' : ''}${fin ? '<button class="btn big" data-bg="ok">OK</button>' : ''}
+          <button class="btn big ghost-w" data-bg="close">Réduire</button></div>`;
       v._sig = t.state + fin;
     };
     const iv = setInterval(() => {
@@ -112,9 +116,13 @@
       if (v._sig !== t.state + fin) draw(); else { const d = v.querySelector('[data-bigd]'); if (d) d.textContent = fmt(remaining(t)); }
     }, 250);
     const close = () => { clearInterval(iv); v.remove(); try { wake && wake.release(); } catch (e) { /* */ } wake = null; };
+    let hideT = null;
+    const showCtl = () => { v._ctl = true; const c = v.querySelector('.tbig-ctl'); if (c) c.hidden = false; clearTimeout(hideT); hideT = setTimeout(() => { v._ctl = false; const c2 = v.querySelector('.tbig-ctl'); const t = get(id); if (c2 && !(t.state === 'running' && remaining(t) <= 0)) c2.hidden = true; }, 4000); };
     v.addEventListener('click', e => {
-      const b = e.target.closest('[data-bg]'); if (!b) return;
+      const b = e.target.closest('[data-bg]');
+      if (!b) { showCtl(); return; }
       ({ close, pause: () => T.pause(id), resume: () => T.resume(id), ok: () => { T.cancel(id); close(); } })[b.dataset.bg]();
+      if (b.dataset.bg === 'pause' || b.dataset.bg === 'resume') showCtl();
     });
     draw();
   }
@@ -125,6 +133,18 @@
       if (fm) { el.querySelector('[name=fm]').value = fm.dataset.fm; el.querySelector('[name=fs]').value = 0; return; }
       const b = e.target.closest('[data-ta]'); if (!b) return;
       if (b.dataset.ta === 'ioshelp') { iosHelp(); return; }
+      if (b.dataset.ta === 'spotify') { window.open('https://open.spotify.com/', '_blank', 'noopener'); return; }
+      if (b.dataset.ta === 'playlist') { const pl = S.get('settings', 'spotify'); if (pl && pl.url) window.open(pl.url, '_blank', 'noopener'); return; }
+      if (b.dataset.ta === 'setplaylist') {
+        const pl = S.get('settings', 'spotify');
+        const s2 = U.sheet(`<p class="small">Dans Spotify, ouvre ta playlist, touche <b>⋯</b> › <b>Partager</b> › <b>Copier le lien</b>, puis colle-le ici.</p>
+          <form><input name="u" value="${esc(pl && pl.url ? pl.url : '')}" placeholder="https://open.spotify.com/playlist/…" autocapitalize="off" inputmode="url"><button class="btn primary block">Enregistrer</button>
+          ${pl && pl.url ? '<button type="button" class="btn ghost block" data-clr>Retirer la playlist</button>' : ''}</form>`, { title: 'Ma playlist', cls: 'small form' });
+        const f = s2.el.querySelector('form');
+        f.addEventListener('submit', e2 => { e2.preventDefault(); const u = f.u.value.trim(); if (u && !/^https:\/\/(open\.)?spotify\.(com|link)\//.test(u)) { U.toast('Colle un lien Spotify (https://open.spotify.com/…).'); return; } S.put('settings', { id: 'spotify', url: u || null }); s2.close(); render(); });
+        const c = f.querySelector('[data-clr]'); if (c) c.onclick = () => { S.put('settings', { id: 'spotify', url: null }); s2.close(); render(); };
+        return;
+      }
       const id = b.closest('[data-t]').dataset.t, t = get(id);
       switch (b.dataset.ta) {
         case 'start': {

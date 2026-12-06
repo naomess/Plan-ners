@@ -105,6 +105,7 @@
     OVR.forEach(k => { if (k !== 'date') inst[k] = pick(k); });
     inst.endDate = o.endDate !== undefined ? o.endDate : (span ? addDays(date, span) : null);
     inst.done = item.recurrence ? !!(occ && occ.done) : !!item.done;
+    inst.noCatReminder = !!item.noCatReminder;
     return inst;
   }
   // state: { items: [..], occ: Map(itemId -> [occ]) }
@@ -170,11 +171,19 @@
     const today = parisToday(nowMs);
     const out = [];
     for (const inst of instancesInRange(st, addDays(today, -1), addDays(today, 8))) {
-      const r = inst.reminder;
-      if (!r || !r.time || inst.done) continue;
-      const fireDate = addDays(inst.date, -(+r.daysBefore || 0));
-      const fireMs = parisToMs(fireDate, r.time);
-      if (fireMs <= nowMs && fireMs > nowMs - lookbackMs) out.push({ key: 'rem|' + inst.key + '|' + fireDate + 'T' + r.time, fireMs, inst });
+      if (inst.done) continue;
+      const list = [];
+      if (inst.reminder && inst.reminder.time) list.push(inst.reminder);
+      const cat = records.categories && records.categories[inst.categoryId];
+      if (cat && !cat.deleted && cat.reminder && cat.reminder.time && !inst.noCatReminder) list.push(cat.reminder);
+      const seen = new Set();
+      for (const r of list) {
+        const fireDate = addDays(inst.date, -(+r.daysBefore || 0));
+        const k = fireDate + 'T' + r.time;
+        if (seen.has(k)) continue; seen.add(k);
+        const fireMs = parisToMs(fireDate, r.time);
+        if (fireMs <= nowMs && fireMs > nowMs - lookbackMs) out.push({ key: 'rem|' + inst.key + '|' + k, fireMs, inst });
+      }
     }
     return out;
   }

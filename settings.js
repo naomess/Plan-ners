@@ -37,6 +37,46 @@
     },
   };
 
+  const DAYTXT = { 0: 'le jour même', 1: 'la veille', 2: '2 jours avant', 7: '1 semaine avant' };
+  const KINDTXT = { allday: 'toujours journée entière', none: 'toujours sans heure', timed: 'toujours avec horaire' };
+  function catSummary(c) {
+    const parts = [];
+    if (c.reminder && c.reminder.time) parts.push('🔔 ' + (DAYTXT[+c.reminder.daysBefore] || '') + ' à ' + U.hhmm(c.reminder.time));
+    if (KINDTXT[c.kind]) parts.push(KINDTXT[c.kind]);
+    if (c.checkable) parts.push('report à minuit');
+    return parts.join(' · ') || 'aucun réglage particulier';
+  }
+  function catSheet(id) {
+    const c = S.get('categories', id); if (!c) return;
+    let color = c.color;
+    const rem = c.reminder && c.reminder.time ? c.reminder : null;
+    const s = U.sheet(`<form>
+      <div class="field"><label>Nom</label><div class="inline"><button type="button" class="swatch big" data-cp style="background:${color}" aria-label="Couleur"></button><input name="n" value="${esc(c.name)}" maxlength="30" required style="flex:1"></div></div>
+      <div class="field"><label>Rappel automatique pour toutes les tâches de cette catégorie</label>
+        <div class="inline"><select name="rd"><option value="">Aucun</option>${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, '1 semaine avant']].map(([v, l]) => `<option value="${v}" ${rem && +rem.daysBefore === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="rt" ${rem ? '' : 'hidden'}>à <input type="time" name="rt" value="${rem ? rem.time : '18:00'}"></span></div>
+        <p class="muted small">Dans chaque tâche, tu peux désactiver ce rappel ou en ajouter un autre.</p></div>
+      <div class="field"><label>Format des tâches</label><select name="k">
+        ${[['', 'Au choix à chaque fois'], ['allday', 'Toujours journée entière'], ['none', 'Toujours sans heure'], ['timed', 'Toujours avec horaire']].map(([v, l]) => `<option value="${v}" ${(c.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <label class="frow"><span>Proposer le report à minuit si non cochée</span><input type="checkbox" class="switch" name="ck" ${c.checkable ? 'checked' : ''}></label>
+      <button class="btn primary block">Enregistrer</button>
+      <button type="button" class="btn danger-soft block" data-cdel2>Supprimer la catégorie</button></form>`, { title: c.name, cls: 'small form' });
+    const f = s.el.querySelector('form');
+    f.rd.addEventListener('change', () => { f.querySelector('.rt').hidden = f.rd.value === ''; });
+    f.addEventListener('click', async e => {
+      if (e.target.closest('[data-cp]')) { const col = await U.pickColor(color, 'Couleur de « ' + c.name + ' »'); if (col) { color = col; f.querySelector('[data-cp]').style.background = col; } }
+      if (e.target.closest('[data-cdel2]')) {
+        const n = S.list('items').filter(i => i.categoryId === id).length;
+        if (await U.confirmBox('Supprimer la catégorie ?', n ? `${n} élément(s) l’utilisent : ils resteront dans le planning, en gris.` : '', 'Supprimer')) { S.remove('categories', id); S.emit('categories'); s.close(); }
+      }
+    });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      S.patch('categories', id, { name: f.n.value.trim() || c.name, color, checkable: f.ck.checked, kind: f.k.value || null,
+        reminder: f.rd.value === '' ? null : { daysBefore: +f.rd.value, time: f.rt.value || '18:00' } });
+      S.emit('categories'); U.toast('Catégorie enregistrée ✔︎'); s.close();
+    });
+  }
   async function openLocal() {
     const s = U.sheet('', { title: 'Réglages', full: true });
     const draw = () => {
@@ -65,11 +105,9 @@
       </section>
 
       <section class="set card"><h4>Catégories</h4>
-        <div class="cats">${cats.map(c => `<div class="catrow" data-c="${c.id}">
-          <button class="swatch" data-cpick style="background:${c.color}" aria-label="Changer la couleur"></button><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
-          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>report</span></label>
-          <button class="icon-btn" data-cdel aria-label="Supprimer">🗑</button></div>`).join('')}</div>
-        <p class="muted small">Toutes les tâches se cochent. « report » : si une tâche de cette catégorie n’est pas cochée le soir, plann’er propose de la reporter au lendemain. Touche la pastille de couleur pour la changer.</p>
+        <div class="cats">${cats.map(c => `<button class="catline" data-catopen="${c.id}"><i class="swatch" style="background:${c.color}"></i>
+          <span><b>${esc(c.name)}</b><small>${catSummary(c)}</small></span><em>›</em></button>`).join('')}</div>
+        <p class="muted small">Touche une catégorie pour changer son nom, sa couleur, son rappel automatique ou son format.</p>
         <button class="btn soft block" data-x="addcat">+ Nouvelle catégorie</button>
       </section>
 
@@ -83,7 +121,7 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version 1.3</p>`;
+      <p class="muted small center">plann’er · version 1.5</p>`;
     };
     draw();
     const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });
@@ -96,13 +134,14 @@
             case 'logout': if (await U.confirmBox('Se déconnecter ?', S.pendingCount() ? 'Des modifications ne sont pas encore envoyées : elles seront perdues sur cet appareil.' : 'Ton planning reste en ligne : il reviendra quand tu te reconnecteras.', 'Se déconnecter')) P.app.logout(); return;
             case 'export': if (await P.local.exportBackup()) U.toast('Sauvegarde créée ✔︎'); break;
             case 'perm': await Notification.requestPermission(); break;
-            case 'addcat': S.put('categories', { id: C.uid(), name: 'Nouvelle catégorie', color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), checkable: false, order: 50 + U.categories().length }); S.emit('categories'); break;
+            case 'addcat': { const nc = S.put('categories', { id: C.uid(), name: 'Nouvelle catégorie', color: '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0'), checkable: false, order: 50 + U.categories().length }); S.emit('categories'); catSheet(nc.id); break; }
             case 'vac': U.closeAll(); P.itemForm.open(null, { categoryId: 'cat-vacances', kind: 'allday', date: C.parisToday() }); return;
             case 'hebcal': await H.ensure(+C.parisToday().slice(0, 4), true); U.toast('Calendrier juif rechargé'); break;
           }
         } catch (err) { U.toast(err.message); }
         draw(); return;
       }
+      const co = e.target.closest('[data-catopen]'); if (co) { catSheet(co.dataset.catopen); return; }
       const row = e.target.closest('[data-c]');
       if (row && e.target.closest('[data-cpick]')) {
         const cur = S.get('categories', row.dataset.c);

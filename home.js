@@ -101,6 +101,7 @@
           <div class="dtitle" data-act="pickdate"><h2>${U.fmtLong(d)}</h2>${d === today ? '<small>Aujourd’hui</small>' : `<small class="link" data-act="today">Revenir à aujourd’hui</small>`}</div>
           <button class="icon-btn" data-nav="1" aria-label="Jour suivant">›</button>
         </div>
+        ${d === today && P.progress ? P.progress.bar() : ''}
         <div class="topzone">${jewishChips(d)}${top.map(chip).join('') || ''}</div>
         <div class="tl-wrap"><div class="timeline"></div></div>
       </div>

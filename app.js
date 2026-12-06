@@ -24,7 +24,8 @@
       if (this.tab === 'home') {
         if (what === 'status') return;
         P.home.render();
-      } else if (this.tab === 'business' && what !== 'status') P.business.render();
+      } else if (this.tab === 'revisions' && what !== 'status') P.revisions.render();
+      else if (this.tab === 'business' && what !== 'status') P.business.render();
       else if (this.tab === 'timer' && (what === 'timers' || what === 'remote' || what === 'items')) P.timer.render();
       else if (this.tab === 'shortcuts' && (what === 'shortcuts' || what === 'remote')) P.shortcuts.render();
     },

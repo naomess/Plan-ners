@@ -4,7 +4,7 @@
   const { esc } = U;
   const CAND = ['cat-revisions', 'cat-devoirs', 'cat-controles', 'cat-epreuves'];
   const st = {
-    date: C.parisToday(), seg: localStorage.getItem('planner.rev.seg') || 'folders',
+    date: C.parisToday(), view: localStorage.getItem('planner.rev.view') || 'day', seg: localStorage.getItem('planner.rev.seg') || 'folders',
     cats: new Set(JSON.parse(localStorage.getItem('planner.rev.cats') || '["cat-revisions","cat-devoirs","cat-controles"]')),
   };
   let root, pendingRender = false;
@@ -18,7 +18,34 @@
     for (const cl of clusters) { const cols = []; for (const x of cl) { let c = cols.findIndex(end => end <= x.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = x.e; x.col = c; } cl.forEach(x => { x.ncol = cols.length; }); }
     return ev;
   }
+  function weekHTML2() {
+    const start = C.mondayOf(st.date), end = C.addDays(start, 6), today = C.parisToday();
+    const all = PL.instances(start, end, { all: true }).filter(i => st.cats.has(i.categoryId));
+    const [, m1, d1] = start.split('-').map(Number), [, m2, d2] = end.split('-').map(Number);
+    const title = `Du ${d1}${m1 !== m2 ? ' ' + U.MONTHS[m1 - 1] : ''} au ${d2} ${U.MONTHS[m2 - 1]}`;
+    let cols = '';
+    for (let k = 0; k < 7; k++) {
+      const d = C.addDays(start, k);
+      const its = all.filter(i => i.date <= d && (i.endDate || i.date) >= d)
+        .sort((a, b) => (a.kind === 'timed' ? 1 : 0) - (b.kind === 'timed' ? 1 : 0) || (a.start || '').localeCompare(b.start || ''));
+      cols += `<div class="wcol ${d === today ? 'today' : ''}">
+        <button class="wc-h" data-wopen="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span></button>
+        <div class="wc-items">${its.map(i => `<div class="wi ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
+          ${!i.item.readonly ? `<button class="wck ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
+          <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || '<span class="wc-empty">—</span>'}</div></div>`;
+    }
+    return `<div class="daynav">
+        <button class="icon-btn" data-rnav="-7" aria-label="Semaine précédente">‹</button>
+        <div class="dtitle" data-r="today"><h2>${title}</h2>${C.mondayOf(today) === start ? '<small>Cette semaine</small>' : '<small class="link">Revenir à cette semaine</small>'}</div>
+        <button class="icon-btn" data-rnav="7" aria-label="Semaine suivante">›</button></div>
+      <div class="wgrid">${cols}</div>`;
+  }
   function planHTML() {
+    const viewSeg = `<div class="seg small rview">${[['day', 'Jour'], ['week', 'Semaine']].map(([k, l]) => `<button data-rview="${k}" class="${st.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    if (st.view === 'week') {
+      const chips0 = CAND.filter(id => S.get('categories', id)).map(id => `<button class="cchip ${st.cats.has(id) ? 'on' : ''}" data-rcat="${id}" style="--c:${U.catColor(id)}">${esc(U.catName(id))}</button>`).join('');
+      return `<section class="card rplan">${viewSeg}${weekHTML2()}<div class="cat-chips rchips">${chips0}</div></section>`;
+    }
     const d = st.date, today = C.parisToday();
     const list = PL.instances(d, d, { all: true }).filter(i => st.cats.has(i.categoryId));
     const top = list.filter(i => !(i.kind === 'timed' && i.start && i.date === d)).sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || a.title.localeCompare(b.title));
@@ -49,7 +76,7 @@
       if (d === today && now >= a * 60 && now <= b * 60) h += `<div class="nowline" style="top:${(now - a * 60) * ppm}px"><i></i></div>`;
       tl = `<div class="tl-wrap rtl"><div class="timeline" style="height:${H}px">${h}</div></div>`;
     }
-    return `<section class="card rplan">
+    return `<section class="card rplan">${viewSeg}
       <div class="daynav">
         <button class="icon-btn" data-rnav="-1" aria-label="Jour précédent">‹</button>
         <div class="dtitle" data-r="today"><h2>${U.fmtLong(d)}</h2>${d === today ? '<small>Aujourd’hui</small>' : '<small class="link">Revenir à aujourd’hui</small>'}</div>
@@ -132,6 +159,34 @@
       }
     });
   }
+  // zoom à deux doigts, déplacement, double-toucher
+  function zoomable(v, box, im) {
+    let sc = 1, tx = 0, ty = 0, d0 = 0, s0 = 1, p0 = null, t0x = 0, t0y = 0, lastTap = 0, moved = false;
+    v._scale = 1;
+    const apply = () => { im.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`; v._scale = sc; };
+    const clampPan = () => { const r = box.getBoundingClientRect(); const mx = (sc - 1) * r.width / 2, my = (sc - 1) * r.height / 2; tx = Math.max(-mx, Math.min(mx, tx)); ty = Math.max(-my, Math.min(my, ty)); };
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    box.addEventListener('touchstart', e => {
+      moved = false;
+      if (e.touches.length === 2) { d0 = dist(e.touches); s0 = sc; p0 = null; }
+      else if (e.touches.length === 1) { p0 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; t0x = tx; t0y = ty; }
+    }, { passive: true });
+    box.addEventListener('touchmove', e => {
+      if (e.touches.length === 2 && d0) { e.preventDefault(); sc = Math.max(1, Math.min(6, s0 * dist(e.touches) / d0)); clampPan(); apply(); moved = true; }
+      else if (e.touches.length === 1 && p0 && sc > 1.01) { e.preventDefault(); tx = t0x + e.touches[0].clientX - p0.x; ty = t0y + e.touches[0].clientY - p0.y; clampPan(); apply(); moved = true; }
+      else if (p0 && Math.hypot(e.touches[0].clientX - p0.x, e.touches[0].clientY - p0.y) > 10) moved = true;
+    }, { passive: false });
+    box.addEventListener('touchend', e => {
+      if (e.touches.length) return;
+      d0 = 0;
+      if (sc < 1.05) { sc = 1; tx = 0; ty = 0; apply(); }
+      if (!moved) {
+        const now = Date.now();
+        if (now - lastTap < 300) { if (sc > 1) { sc = 1; tx = 0; ty = 0; } else sc = 2.5; im.style.transition = 'transform .2s'; apply(); setTimeout(() => { im.style.transition = ''; }, 220); lastTap = 0; }
+        else lastTap = now;
+      }
+    });
+  }
   function viewer(fid, idx) {
     const v = document.createElement('div');
     v.className = 'viewer'; v.style.zIndex = U.nextZ();
@@ -145,6 +200,7 @@
         <div class="v-img"><img alt=""><span class="spin"></span></div>
         <div class="v-nav"><button class="v-btn" data-v="prev" ${idx ? '' : 'disabled'}>‹</button><button class="v-btn" data-v="next" ${idx < ps.length - 1 ? '' : 'disabled'}>›</button></div>`;
       const im = v.querySelector('img');
+      zoomable(v, v.querySelector('.v-img'), im);
       const th = await P.photos.get(p.id + '_t'); if (th && !im.src) im.src = th;
       const full = await P.photos.get(p.id);
       if (full) im.src = full;
@@ -164,7 +220,7 @@
     });
     let sx = null;
     v.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
-    v.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) { idx += dx < 0 ? 1 : -1; show(); } }, { passive: true });
+    v.addEventListener('touchend', e => { if (sx == null || v._scale > 1.01 || e.touches.length) { sx = null; return; } const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) { idx += dx < 0 ? 1 : -1; show(); } }, { passive: true });
     show();
   }
 
@@ -174,12 +230,21 @@
     let h = '';
     for (let k = 0; k < 7; k++) {
       const d = C.addDays(today, k), n = S.get('notes', 'day-' + d);
+      const checks = (n && n.checks) || [];
       h += `<div class="wday"><div class="wd-h">${U.fmtLong(d)}${k === 0 ? ' <small>aujourd’hui</small>' : ''}</div>
-        <textarea data-wday="${d}" rows="2" placeholder="Écris ici…">${esc(n ? n.text || '' : '')}</textarea></div>`;
+        <textarea data-wday="${d}" rows="2" placeholder="Écris ici…">${esc(n ? n.text || '' : '')}</textarea>
+        <div class="wchecks">${checks.map(c => `<div class="wckrow ${c.done ? 'done' : ''}"><button class="check sm ${c.done ? 'on' : ''}" data-ncheck="${d}" data-ci="${c.id}" aria-label="Cocher"></button>
+          <input value="${esc(c.t)}" data-nct="${d}" data-ci="${c.id}" placeholder="Tâche…" enterkeyhint="next"><button class="wdel" data-ndel="${d}" data-ci="${c.id}" aria-label="Supprimer">✕</button></div>`).join('')}</div>
+        <button class="wadd" data-nadd="${d}">☐ Ajouter une case à cocher</button></div>`;
     }
     return `<div class="weeknote">${h}</div>`;
   }
   const saveT = {};
+  function setChecks(d, fn) {
+    const cur = S.get('notes', 'day-' + d);
+    const checks = fn(((cur && cur.checks) || []).map(c => Object.assign({}, c)));
+    S.put('notes', { id: 'day-' + d, date: d, checks }, { silent: true });
+  }
   function grow(t) { t.style.height = 'auto'; t.style.height = Math.max(46, t.scrollHeight) + 'px'; }
 
   /* ---------------- Rendu ---------------- */
@@ -187,10 +252,11 @@
     root = el || root;
     if (!root) return;
     const a = document.activeElement;
-    if (a && a.matches && a.matches('[data-wday]') && root.contains(a)) { pendingRender = true; return; }
+    if (a && a.matches && a.matches('[data-wday], [data-nct], .addtask2 input') && root.contains(a)) { pendingRender = true; return; }
     pendingRender = false;
     const y = root.scrollTop;
-    root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><button class="pill" data-r="add">＋ Révision</button></header>
+    root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><button class="pill" data-r="add">＋ Ajouter</button></header>
+      ${P.progress ? P.progress.card() : ''}
       ${planHTML()}
       <div class="seg rseg">${[['folders', '📁 Dossiers'], ['week', '📝 Ma semaine']].map(([k, l]) => `<button data-rseg="${k}" class="${st.seg === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <section class="rlower">${st.seg === 'folders' ? foldersHTML() : weekHTML()}</section>`;
@@ -205,21 +271,40 @@
       const nv = e.target.closest('[data-rnav]'); if (nv) { st.date = C.addDays(st.date, +nv.dataset.rnav); render(); return; }
       const rc = e.target.closest('[data-rcat]');
       if (rc) { const id = rc.dataset.rcat; st.cats.has(id) ? st.cats.delete(id) : st.cats.add(id); localStorage.setItem('planner.rev.cats', JSON.stringify([...st.cats])); render(); return; }
+      const rv = e.target.closest('[data-rview]'); if (rv) { st.view = rv.dataset.rview; localStorage.setItem('planner.rev.view', st.view); render(); return; }
+      const wo = e.target.closest('[data-wopen]'); if (wo) { st.date = wo.dataset.wopen; st.view = 'day'; localStorage.setItem('planner.rev.view', 'day'); render(); return; }
       const sg = e.target.closest('[data-rseg]'); if (sg) { st.seg = sg.dataset.rseg; localStorage.setItem('planner.rev.seg', st.seg); render(); return; }
       const fo = e.target.closest('[data-folder]'); if (fo) { openFolder(fo.dataset.folder); return; }
+      const na = e.target.closest('[data-nadd]');
+      if (na) { const d = na.dataset.nadd, id = C.uid(); setChecks(d, chk => chk.concat([{ id, t: '', done: false }])); render(); const inp = root.querySelector(`[data-nct="${d}"][data-ci="${id}"]`); if (inp) inp.focus(); return; }
+      const nc = e.target.closest('[data-ncheck]');
+      if (nc) { setChecks(nc.dataset.ncheck, chk => chk.map(c => c.id === nc.dataset.ci ? Object.assign({}, c, { done: !c.done }) : c)); render(); return; }
+      const nd = e.target.closest('[data-ndel]');
+      if (nd) { setChecks(nd.dataset.ndel, chk => chk.filter(c => c.id !== nd.dataset.ci)); render(); return; }
       const a = e.target.closest('[data-r]'); if (!a) return;
-      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions' });
+      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions', catOnly: CAND });
       if (a.dataset.r === 'today') { st.date = C.parisToday(); render(); }
       if (a.dataset.r === 'newfolder') newFolder();
     });
     el.addEventListener('input', e => {
+      const ct = e.target.closest('[data-nct]');
+      if (ct) { const d = ct.dataset.nct, id = ct.dataset.ci, val = ct.value; clearTimeout(saveT[d + id]); saveT[d + id] = setTimeout(() => setChecks(d, chk => chk.map(c => c.id === id ? Object.assign({}, c, { t: val }) : c)), 400); return; }
       const t = e.target.closest('[data-wday]'); if (!t) return;
       grow(t);
       const d = t.dataset.wday;
       clearTimeout(saveT[d]);
       saveT[d] = setTimeout(() => S.put('notes', { id: 'day-' + d, date: d, text: t.value }, { silent: true }), 400);
     });
+    el.addEventListener('keydown', e => {
+      const ct = e.target.closest('[data-nct]');
+      if (ct && e.key === 'Enter') { e.preventDefault(); const d = ct.dataset.nct, idc = ct.dataset.ci, val = ct.value, id = C.uid();
+        clearTimeout(saveT[d + idc]);
+        setChecks(d, chk => { const i = chk.findIndex(c => c.id === idc); const out = chk.map(c => c.id === idc ? Object.assign({}, c, { t: val }) : c); out.splice(i + 1, 0, { id, t: '', done: false }); return out; });
+        pendingRender = false; ct.blur(); render(); const inp = root.querySelector(`[data-nct="${d}"][data-ci="${id}"]`); if (inp) inp.focus(); }
+    });
     el.addEventListener('focusout', e => {
+      const ct = e.target.closest('[data-nct]');
+      if (ct) { const d = ct.dataset.nct, id = ct.dataset.ci, val = ct.value; clearTimeout(saveT[d + id]); setChecks(d, chk => chk.map(c => c.id === id ? Object.assign({}, c, { t: val }) : c)); setTimeout(() => { if (pendingRender && !(document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-nct],[data-wday]'))) render(); }, 50); return; }
       const t = e.target.closest('[data-wday]'); if (!t) return;
       const d = t.dataset.wday; clearTimeout(saveT[d]);
       const cur = S.get('notes', 'day-' + d);
