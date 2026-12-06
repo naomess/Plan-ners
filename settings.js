@@ -43,6 +43,7 @@
     const parts = [];
     if (c.reminder && (c.reminder.time || c.reminder.offset != null)) parts.push('🔔 ' + U.remText(c.reminder));
     if (KINDTXT[c.kind]) parts.push(KINDTXT[c.kind]);
+    if (c.checkMode === 'always') parts.push('toujours à cocher'); else if (c.checkMode === 'never') parts.push('jamais à cocher');
     if (c.checkable) parts.push('report à minuit');
     return parts.join(' · ') || 'aucun réglage particulier';
   }
@@ -56,6 +57,8 @@
       <div class="rem-box" ${rem ? '' : 'hidden'}>${U.remEditor(rem)}<p class="muted small">Dans chaque tâche, tu peux désactiver ce rappel ou en ajouter un autre.</p></div>
       <div class="field"><label>Format des tâches</label><select name="k">
         ${[['', 'Au choix à chaque fois'], ['allday', 'Toujours journée entière'], ['none', 'Toujours sans heure'], ['timed', 'Toujours avec horaire']].map(([v, l]) => `<option value="${v}" ${(c.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label>Tâches à cocher</label><select name="cm">
+        ${[['auto', 'Seulement si horaire ou durée (par défaut)'], ['always', 'Toujours à cocher'], ['never', 'Jamais à cocher']].map(([v, l]) => `<option value="${v}" ${(c.checkMode || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <label class="frow"><span>Proposer le report à minuit si non cochée</span><input type="checkbox" class="switch" name="ck" ${c.checkable ? 'checked' : ''}></label>
       <button class="btn primary block">Enregistrer</button>
       <button type="button" class="btn danger-soft block" data-cdel2>Supprimer la catégorie</button></form>`, { title: c.name, cls: 'small form' });
@@ -71,7 +74,7 @@
     });
     f.addEventListener('submit', e => {
       e.preventDefault();
-      S.patch('categories', id, { name: f.n.value.trim() || c.name, color, checkable: f.ck.checked, kind: f.k.value || null,
+      S.patch('categories', id, { name: f.n.value.trim() || c.name, color, checkable: f.ck.checked, checkMode: f.cm.value, kind: f.k.value || null,
         reminder: f.ron.checked ? U.remRead(f) : null });
       S.emit('categories'); U.toast('Catégorie enregistrée ✔︎'); s.close();
     });
@@ -120,7 +123,7 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version 1.9.1</p>`;
+      <p class="muted small center">plann’er · version 1.10</p>`;
     };
     draw();
     const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });

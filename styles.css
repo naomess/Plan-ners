@@ -538,3 +538,17 @@ input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background
 .exam-in small { color: rgba(255,255,255,.85); font-size: 11px; font-weight: 700; }
 .blk.exam.done { opacity: .55; } .blk.exam.done .exam-t { text-decoration: line-through; }
 .wi.exam-w { background: #ff1f7a; color: #fff; border-left-color: #c80058; font-weight: 800; } .wi.exam-w em { color: rgba(255,255,255,.85); }
+
+/* cours grisés pendant une épreuve */
+.exam-grey { position: absolute; left: 8px; bottom: 4px; font-size: 11px; font-weight: 900; letter-spacing: .05em; color: #fff; background: #9a8f94; padding: 2px 7px; border-radius: 6px; }
+.blk.course.tiny .exam-grey { position: static; display: inline-block; margin-left: 4px; font-size: 9px; padding: 0 5px; }
+.exam-mini { font-size: 9px; font-weight: 900; color: #fff; background: #9a8f94; padding: 1px 4px; border-radius: 4px; text-decoration: none; }
+/* vues Semaine : élément entièrement coloré selon sa catégorie */
+.wgrid .wi:not(.course):not(.exam-w) { background: color-mix(in srgb, var(--c) 30%, white); border-left: 0; border: 1.5px solid color-mix(in srgb, var(--c) 55%, white); color: color-mix(in srgb, var(--c) 45%, #2b1320); font-weight: 700; }
+.wgrid .wi:not(.course):not(.exam-w) em { color: color-mix(in srgb, var(--c) 40%, #2b1320); opacity: .8; }
+.wgrid .wi:not(.course) .wck { background: #fff; }
+.wgrid .wi:not(.course) .wck.on { background: var(--c); }
+.wgrid .wi.done:not(.course) { opacity: .6; }
+
+.blk.course small.exam-grey { position: static; font-size: 10px; font-weight: 900; letter-spacing: .03em; color: #fff; background: #9a8f94; padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+.blk.course.perm .b-title { min-width: 0; }

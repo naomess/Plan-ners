@@ -43,8 +43,7 @@
   function courseBlock(c, x, a, ppm) {
     const top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
     return `<div class="blk course ${c.perm ? 'perm' : ''} ${c.label ? 'has-eval' : ''} ${hg < 34 ? 'tiny' : ''}" data-course="${c.id}|${c.date}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px)">
-      <div class="blk-in"><span class="b-title">${c.perm ? '<s>' + esc(c.subject) + '</s> <em class="perm-tag">' + (c.exam ? 'Épreuve' : 'Perm') + '</em>' : esc(c.subject)}${c.warn ? ' ⚠️' : ''}</span><small>${c.start}–${c.end}</small></div>
-      ${c.label ? `<div class="eval-tag">${c.label}</div>` : ''}${c.note && hg >= 34 ? `<div class="c-note">${esc(c.note)}</div>` : ''}</div>`;
+      <div class="blk-in"><span class="b-title">${c.perm ? '<s>' + esc(c.subject) + '</s>' + (c.exam ? '' : ' <em class="perm-tag">Perm</em>') : esc(c.subject)}${c.warn ? ' ⚠️' : ''}</span>${c.exam ? '<small class="exam-grey">ÉPREUVE COMMUNE</small>' : `<small>${c.start}–${c.end}</small>`}</div>${c.label ? `<div class="eval-tag">${c.label}</div>` : ''}${c.note && hg >= 34 ? `<div class="c-note">${esc(c.note)}</div>` : ''}</div>`;
   }
   function weekHTML2() {
     const start = PL.weekStart(st.date), end = C.addDays(start, 6), today = C.parisToday();
@@ -59,7 +58,7 @@
         .sort((a, b) => (a.kind === 'timed' ? 1 : 0) - (b.kind === 'timed' ? 1 : 0) || (a.start || '').localeCompare(b.start || ''));
       cols += `<div class="wcol ${d === today ? 'today' : ''}">
         <button class="wc-h" data-wopen="${d}"><b>${U.DAYS[C.weekday(d)].slice(0, 3)}.</b><span>${+d.slice(8)}</span>${showTT && C.weekday(d) >= 1 && C.weekday(d) <= 5 && TT().weekType(d) ? `<i class="ab">${TT().weekType(d)}</i>` : ''}</button>
-        <div class="wc-items">${showTT ? TT().coursesOn(d).map(c => `<div class="wi course ${c.perm ? 'perm' : ''}" data-course="${c.id}|${d}"><span><em>${c.start}</em> ${c.perm ? '<s>' + esc(c.subject) + '</s> ' + (c.exam ? 'Épreuve' : 'Perm') : esc(c.subject)}${c.warn ? ' ⚠️' : ''}${c.label ? ` <b class="eval-mini">${c.label}</b>` : ''}</span></div>`).join('') : ''}${its.map(i => `<div class="wi ${i.done ? 'done' : ''} ${i.categoryId === 'cat-epreuves' && i.kind === 'timed' ? 'exam-w' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
+        <div class="wc-items">${showTT ? TT().coursesOn(d).map(c => `<div class="wi course ${c.perm ? 'perm' : ''}" data-course="${c.id}|${d}"><span><em>${c.start}</em> ${c.perm ? '<s>' + esc(c.subject) + '</s> ' + (c.exam ? '<b class="exam-mini">ÉPREUVE COMMUNE</b>' : 'Perm') : esc(c.subject)}${c.warn ? ' ⚠️' : ''}${c.label ? ` <b class="eval-mini">${c.label}</b>` : ''}</span></div>`).join('') : ''}${its.map(i => `<div class="wi ${i.done ? 'done' : ''} ${i.categoryId === 'cat-epreuves' && i.kind === 'timed' ? 'exam-w' : ''}" style="--c:${U.catColor(i.categoryId)}" data-rkey="${esc(i.key)}">
           ${PL.canCheck(i) ? `<button class="wck ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}" aria-label="Cocher"></button>` : ''}
           <span>${i.priority ? '<i class="prio"></i>' : ''}${i.kind === 'timed' && i.start ? `<em>${i.start}</em> ` : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span></div>`).join('') || '<span class="wc-empty">—</span>'}</div></div>`;
     }
@@ -98,12 +97,20 @@
       let h = '';
       for (let x = a; x <= b; x++) h += `<div class="hour" style="top:${(x - a) * 60 * ppm}px"><span>${String(x % 24).padStart(2, '0')}</span></div>`;
       const now = C.parisNowMin();
-      for (const x of layout(timed.concat(courses.map(c => Object.assign({ isCourse: true }, c))))) {
+      const greyed = courses.filter(c => c.exam);
+      const timedL = timed.map(i => {
+        if (!(TT() && i.categoryId === 'cat-epreuves' && i.kind === 'timed' && i.start && i.end)) return i;
+        const g = greyed.filter(c => c.start < i.end && c.end > i.start);
+        if (!g.length) return i;
+        const st0 = g.reduce((m, c) => c.start < m ? c.start : m, i.start), en0 = g.reduce((m, c) => c.end > m ? c.end : m, i.end);
+        return Object.assign({}, i, { realStart: i.start, realEnd: i.end, start: st0, end: en0 });
+      });
+      for (const x of layout(timedL.concat(courses.map(c => Object.assign({ isCourse: true }, c))))) {
         if (x.i.isCourse) { h += courseBlock(x.i, x, a, ppm); continue; }
         if (x.i.categoryId === 'cat-epreuves' && x.i.kind === 'timed') {
           const i = x.i, top0 = (x.s - a * 60) * ppm, hg0 = Math.max(30, (x.e - x.s) * ppm - 2);
           h += `<div class="blk exam ${i.done ? 'done' : ''}" data-rkey="${esc(i.key)}" style="top:${top0}px;height:${hg0}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px)">
-            <div class="exam-in"><span class="exam-lbl">ÉPREUVE COMMUNE</span><b class="exam-t">${esc(i.title)}</b><small>${i.start}–${i.end || ''}</small></div></div>`;
+            <div class="exam-in"><span class="exam-lbl">ÉPREUVE COMMUNE</span><b class="exam-t">${esc(i.title)}</b><small>${i.realStart || i.start}–${i.realEnd || i.end || ''}</small></div></div>`;
           continue;
         }
         const i = x.i, top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
