@@ -48,6 +48,7 @@
     async logout() {
       if (P.CLOUD && P.cloud) {
         await P.cloud.signOut();
+        await P.cloud.wipeLocal();
         Object.keys(localStorage).filter(k => k.startsWith('planner.')).forEach(k => localStorage.removeItem(k));
         location.reload(); return;
       }
@@ -123,7 +124,9 @@
       try {
         if (mode === 'reset') { if (!email) { show({ message: 'Tape ton adresse e-mail.' }); return; } await P.cloud.reset(email); show(null, 'E-mail de réinitialisation envoyé (regarde aussi les spams).'); return; }
         if (!f.reportValidity()) return;
-        if (mode === 'up') await P.cloud.signUp(email, pw); else await P.cloud.signIn(email, pw);
+        if (!(await P.cloud.allowed(email))) { show({ message: 'Cette adresse n’est pas autorisée sur ce plann’er.' }); return; }
+        const u = mode === 'up' ? await P.cloud.signUp(email, pw) : await P.cloud.signIn(email, pw);
+        await P.cloud.prepare(u);
         localStorage.setItem('planner.email', email); S.email = email;
         start(); P.cloud.start();
       } catch (e) { show(e); }
@@ -159,6 +162,9 @@
 
   S.load();
   if (P.CLOUD && P.cloud) {
-    P.cloud.ready().then(u => { if (u) { start(); P.cloud.start(); } else cloudLogin(); });
+    P.cloud.ready().then(async u => {
+      if (u && !(await P.cloud.allowed(u.email))) { await P.cloud.signOut(); await P.cloud.wipeLocal(); u = null; }
+      if (u) { await P.cloud.prepare(u); start(); P.cloud.start(); } else cloudLogin();
+    });
   } else if (P.LOCAL || S.token) start(); else login();
 })();

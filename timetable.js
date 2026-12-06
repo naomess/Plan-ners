@@ -2,27 +2,12 @@
 (function () {
   const P = window.P, C = window.PCore, S = P.store, U = P.ui, PL = P.planner;
   const { esc } = U;
-  const REF = { monday: '2026-12-07', week: 'A' }; // la semaine du lundi 7 décembre 2026 est une semaine A
+  const REF = { monday: '2026-12-07', week: 'A' }; // semaine de référence par défaut (modifiable : « Inverser A et B »)
 
-  /* ---------- Emploi du temps de départ (relevé sur les captures) ---------- */
-  const N = { OUL: 'Oulpena 1', PC: 'Physique-Chimie', ANG: 'Anglais LV1', ESP: 'Espagnol LV2', SVT: 'SVT', HG: 'Histoire-Géographie', EPS: 'EPS', MATH: 'Mathématiques', FR: 'Français', ES: 'Enseignement scientifique' };
-  const BASE = {
-    1: [['08:30', '09:25', 'OUL'], ['09:25', '10:20', 'PC'], ['10:35', '11:30', 'PC'], ['12:25', '13:20', 'ANG'], ['13:20', '14:15', 'ESP'], ['14:15', '16:05', 'SVT'], ['16:20', '17:15', 'ANG'], ['17:15', '18:10', 'PC']],
-    2: [['08:30', '10:20', 'HG'], ['10:35', '12:25', 'EPS'], ['12:25', '13:20', 'SVT'], ['14:15', '16:05', 'OUL']],
-    3: [['08:30', '09:25', 'MATH'], ['09:25', '10:20', 'MATH'], ['10:35', '11:30', 'SVT'], ['11:30', '12:25', 'FR'], ['13:20', '14:15', 'FR'], ['14:15', '15:10', 'PC']],
-    4: [['08:30', '10:20', 'FR'], ['10:35', '12:25', 'OUL'], ['13:20', '14:15', 'ANG'], ['14:15', '16:05', 'MATH'], ['16:20', '17:15', 'ES']],
-    5: [['08:30', '09:25', 'MATH'], ['09:25', '10:20', 'ESP'], ['10:35', '11:30', 'ES'], ['11:30', '12:25', 'HG'], ['12:25', '13:20', 'OUL']],
-  };
+  /* ---------- Emploi du temps : enregistré dans le compte (rien n'est écrit dans le code public) ---------- */
   function seed() {
+    // compte sans emploi du temps : on prépare seulement les réglages, les cours s'ajoutent dans « 🗓 Emploi du temps »
     if (S.get('settings', 'timetable')) return;
-    const add = (wk, day, [st, en, k]) => S.put('courses', { id: `c-${wk}-${day}-${st.replace(':', '')}`, week: wk, day, start: st, end: en, subject: N[k] }, { silent: true });
-    for (const day of [1, 2, 3, 4, 5]) for (const c of BASE[day]) {
-      const bOnly = false;
-      add('A', day, c);
-      // semaine B : lundi 16:20 Histoire-Géo au lieu d'Anglais
-      if (day === 1 && c[0] === '16:20') add('B', day, ['16:20', '17:15', 'HG']); else if (!bOnly) add('B', day, c);
-    }
-    add('B', 2, ['16:20', '17:15', 'FR']); // semaine B : mardi 16:20 Français
     S.put('settings', { id: 'timetable', refMonday: REF.monday, refWeek: REF.week, show: true });
   }
 

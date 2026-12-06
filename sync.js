@@ -12,7 +12,27 @@
   const clean = r => { const o = JSON.parse(JSON.stringify(r)); delete o._lv; delete o._seq; return o; };
   let pushing = false, timer = null;
 
+  async function emailHash(e) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(e || '').trim().toLowerCase()));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // efface tout ce qui est enregistré sur cet appareil (planning, notes, photos en cache…)
+  async function wipeLocal() {
+    Object.keys(S.data).forEach(c => { S.data[c] = {}; });
+    S.dirty = {}; S.seq = 0;
+    Object.keys(localStorage).filter(k => k.startsWith('planner.') && k !== 'planner.cloud.uid').forEach(k => localStorage.removeItem(k));
+    try { await new Promise(res => { const rq = indexedDB.deleteDatabase('planner-photos'); rq.onsuccess = rq.onerror = rq.onblocked = () => res(); }); } catch (e) { /* */ }
+    S.persist(true);
+  }
   const CL = P.cloud = {
+    async allowed(email) { if (!P.ALLOWED_HASHES || !P.ALLOWED_HASHES.length) return true; return P.ALLOWED_HASHES.includes(await emailHash(email)); },
+    // avant d'ouvrir un compte : si un autre compte a utilisé cet appareil, on efface ses données locales
+    async prepare(user) {
+      const prev = localStorage.getItem('planner.cloud.uid');
+      if (prev && prev !== user.uid) await wipeLocal();
+      else if (!prev && !(await CL.allowed(user.email))) await wipeLocal();
+    },
+    wipeLocal,
     user: null, unsub: null,
     ready() {
       return new Promise(res => { const off = F.onAuthStateChanged(auth, u => { off(); CL.user = u; res(u); }); });
@@ -25,6 +45,7 @@
       const uid = CL.user.uid;
       // premier branchement de cet appareil : on envoie tout ce qui existe déjà ici (fusion, sans doublon)
       if (localStorage.getItem('planner.cloud.uid') !== uid) {
+        // premier branchement de cet appareil sur ce compte : on envoie ce qui a été noté ici avant (version sans compte)
         for (const col of Object.keys(S.data)) for (const id of Object.keys(S.data[col])) S.dirty[col + '|' + id] = S.data[col][id]._lv || Date.now();
         localStorage.setItem('planner.cloud.uid', uid); S.persist(true);
       }

@@ -9,4 +9,5 @@ P.FIREBASE = {
   messagingSenderId: "140805247378",
   appId: "1:140805247378:web:89836f4cefa2ade907f14b"
 };
+P.ALLOWED_HASHES = ['907c4bcb0b7ec247af89735ad3288eb672da2db1fd64a7f1fc14eb05846edc37'];
 P.CLOUD = !!(P.FIREBASE && P.FIREBASE.apiKey);
