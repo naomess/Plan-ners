@@ -66,9 +66,10 @@
 
       <section class="set card"><h4>Catégories</h4>
         <div class="cats">${cats.map(c => `<div class="catrow" data-c="${c.id}">
-          <input type="color" value="${c.color}" data-cc aria-label="Couleur"><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
-          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>cochable</span></label>
+          <button class="swatch" data-cpick style="background:${c.color}" aria-label="Changer la couleur"></button><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
+          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>report</span></label>
           <button class="icon-btn" data-cdel aria-label="Supprimer">🗑</button></div>`).join('')}</div>
+        <p class="muted small">Toutes les tâches se cochent. « report » : si une tâche de cette catégorie n’est pas cochée le soir, plann’er propose de la reporter au lendemain. Touche la pastille de couleur pour la changer.</p>
         <button class="btn soft block" data-x="addcat">+ Nouvelle catégorie</button>
       </section>
 
@@ -82,7 +83,7 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version 1.1</p>`;
+      <p class="muted small center">plann’er · version 1.3</p>`;
     };
     draw();
     const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });
@@ -103,6 +104,12 @@
         draw(); return;
       }
       const row = e.target.closest('[data-c]');
+      if (row && e.target.closest('[data-cpick]')) {
+        const cur = S.get('categories', row.dataset.c);
+        const col = await U.pickColor(cur.color, 'Couleur de « ' + cur.name + ' »');
+        if (col) { S.patch('categories', row.dataset.c, { color: col }); S.emit('categories'); }
+        return;
+      }
       if (row && e.target.closest('[data-cdel]')) {
         const n = S.list('items').filter(i => i.categoryId === row.dataset.c).length;
         if (await U.confirmBox('Supprimer la catégorie ?', n ? `${n} élément(s) l’utilisent : ils resteront dans le planning, en gris.` : '', 'Supprimer')) { S.remove('categories', row.dataset.c); S.emit('categories'); }
@@ -161,9 +168,10 @@
 
       <section class="set card"><h4>Catégories</h4>
         <div class="cats">${cats.map(c => `<div class="catrow" data-c="${c.id}">
-          <input type="color" value="${c.color}" data-cc aria-label="Couleur"><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
-          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>cochable</span></label>
+          <button class="swatch" data-cpick style="background:${c.color}" aria-label="Changer la couleur"></button><input value="${esc(c.name)}" data-cn maxlength="30" aria-label="Nom">
+          <label class="mini-sw"><input type="checkbox" class="switch sm" data-ck ${c.checkable ? 'checked' : ''}><span>report</span></label>
           <button class="icon-btn" data-cdel aria-label="Supprimer">🗑</button></div>`).join('')}</div>
+        <p class="muted small">Toutes les tâches se cochent. « report » : si une tâche de cette catégorie n’est pas cochée le soir, plann’er propose de la reporter au lendemain. Touche la pastille de couleur pour la changer.</p>
         <button class="btn soft block" data-x="addcat">+ Nouvelle catégorie</button>
       </section>
 
@@ -208,6 +216,12 @@
         draw(); return;
       }
       const row = e.target.closest('[data-c]');
+      if (row && e.target.closest('[data-cpick]')) {
+        const cur = S.get('categories', row.dataset.c);
+        const col = await U.pickColor(cur.color, 'Couleur de « ' + cur.name + ' »');
+        if (col) { S.patch('categories', row.dataset.c, { color: col }); S.emit('categories'); }
+        return;
+      }
       if (row && e.target.closest('[data-cdel]')) {
         const n = S.list('items').filter(i => i.categoryId === row.dataset.c).length;
         if (await U.confirmBox('Supprimer la catégorie ?', n ? `${n} élément(s) l’utilisent : ils resteront dans le planning, en gris.` : '', 'Supprimer')) { S.remove('categories', row.dataset.c); S.emit('categories'); }

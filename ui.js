@@ -15,10 +15,12 @@
   const euro = n => (Math.round((+n || 0) * 100) / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const hhmm = t => t ? t.replace(':', ' h ') .replace(' h 00', ' h') : '';
 
-  let stack = [];
+  let stack = [], zc = 100;
+  const nextZ = () => ++zc;
   function sheet(html, opts = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'sheet-wrap' + (opts.full ? ' full' : '');
+    wrap.style.zIndex = nextZ();
     wrap.innerHTML = `<div class="sheet-backdrop"></div><section class="sheet ${opts.cls || ''}" role="dialog" aria-modal="true">
       <div class="sheet-grip"></div>
       <header class="sheet-head"><h3>${opts.title || ''}</h3><button class="icon-btn sheet-close" aria-label="Fermer">✕</button></header>
@@ -46,6 +48,17 @@
     grip.addEventListener('pointerup', e => { if (y0 != null && e.clientY - y0 > 80) api.close(); sh.style.transform = ''; y0 = null; });
     stack.push(api);
     return api;
+  }
+  const PALETTE = ['#ff4f8b', '#ff8fb6', '#d63c86', '#e53935', '#ff8a3d', '#f5b400', '#8bc34a', '#2fb35a', '#19b3a1', '#00b8d9', '#3d8bff', '#1d4e9e', '#7c5cff', '#9c27b0', '#8d6e63', '#78909c'];
+  function pickColor(current, title) {
+    return new Promise(resolve => {
+      let done = false;
+      const s = sheet(`<div class="palette">${PALETTE.map(c => `<button class="swatch big ${c.toLowerCase() === String(current).toLowerCase() ? 'on' : ''}" data-pc="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+        <label class="btn soft block" style="position:relative;overflow:hidden">Autre couleur…<input type="color" value="${current || '#ff4f8b'}" data-pcc style="position:absolute;inset:0;opacity:0;width:100%;height:100%"></label>`,
+      { title: title || 'Choisis une couleur', cls: 'small', onClose: () => { if (!done) resolve(null); } });
+      s.el.addEventListener('click', e => { const b = e.target.closest('[data-pc]'); if (b) { done = true; resolve(b.dataset.pc); s.close(); } });
+      s.el.addEventListener('change', e => { if (e.target.matches('[data-pcc]')) { done = true; resolve(e.target.value); s.close(); } });
+    });
   }
   function closeAll() { [...stack].forEach(s => s.close()); }
 
@@ -82,5 +95,5 @@
   function catName(id) { const c = P.store.data.categories[id]; return c && !c.deleted ? c.name : 'Sans catégorie'; }
   function categories() { return P.store.list('categories').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); }
 
-  P.ui = Object.assign(P.ui || {}, { esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
+  P.ui = Object.assign(P.ui || {}, { nextZ, pickColor, esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
 })();

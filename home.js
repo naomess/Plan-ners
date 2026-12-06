@@ -49,7 +49,7 @@
 
   /* ======================= JOURNÉE ======================= */
   function chip(inst) {
-    const checkable = !inst.item.readonly && PL.isCheckable(inst.categoryId);
+    const checkable = !inst.item.readonly;
     const span = inst.endDate && inst.endDate !== inst.date ? `<small>${U.fmtShort(inst.date)} → ${U.fmtShort(inst.endDate)}</small>` : (inst.kind === 'allday' ? '<small>Journée entière</small>' : '');
     return `<div class="row-item ${inst.done ? 'done' : ''} ${inst.kind === 'allday' ? 'allday' : ''}" style="--c:${U.catColor(inst.categoryId)}" data-key="${esc(inst.key)}">
       ${checkable ? `<button class="check ${inst.done ? 'on' : ''}" data-check="${esc(inst.key)}" aria-label="Cocher"></button>` : '<span class="bar"></span>'}
@@ -126,7 +126,7 @@
     for (let h = a; h <= b; h += step) html += `<div class="hour" style="top:${(h - a) * 60 * ppm}px"><span>${String(h % 24).padStart(2, '0')}</span></div>`;
     for (const x of layout(timed)) {
       const i = x.i, top = (x.s - a * 60) * ppm, hgt = Math.max(18, (x.e - x.s) * ppm - 2);
-      const checkable = !i.item.readonly && PL.isCheckable(i.categoryId);
+      const checkable = !i.item.readonly;
       html += `<div class="blk ${i.done ? 'done' : ''} ${hgt < 34 ? 'tiny' : ''} ${i.item.readonly ? 'ro' : ''}" data-key="${esc(i.key)}" data-s="${x.s}" data-e="${x.e}"
         style="top:${top}px;height:${hgt}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px);--c:${U.catColor(i.categoryId)}">
         <div class="fill"></div>
@@ -323,17 +323,26 @@
       { id: 'shabbat', name: 'Horaires de Chabbat', color: '#e7c55a' },
       ...S.list('calendars').map(c => ({ id: 'cal:' + c.id, name: c.name + ' (Apple)', color: c.color })),
     ];
-    const draw = () => rows.map(r => `<label class="frow"><i class="sw" style="background:${r.color}"></i><span>${esc(r.name)}</span>
+    const draw = () => rows.map(r => `<label class="frow"><i class="sw ${S.get('categories', r.id) ? 'pick' : ''}" data-fcol="${esc(r.id)}" style="background:${U.catColor(r.id)}"></i><span>${esc(r.name)}</span>
         <button class="pill small ghost" data-only="${esc(r.id)}">Seulement</button>
         <input type="checkbox" class="switch" data-f="${esc(r.id)}" ${PL.isVisible(r.id) ? 'checked' : ''}></label>`).join('');
     const s = U.sheet(`<p class="muted small">Choisis ce qui s’affiche dans Journée, Mois et Année. Rien n’est supprimé.</p>
+      <p class="muted small">Touche une pastille de couleur pour la changer.</p>
       <div class="flist">${draw()}</div>
       <button class="btn soft block" data-all>Tout afficher</button>`, { title: 'Calendriers' });
     s.el.addEventListener('change', e => {
       const id = e.target.dataset.f; if (!id) return;
       const h = new Set(PL.hidden); e.target.checked ? h.delete(id) : h.add(id); PL.setHidden([...h]);
     });
-    s.el.addEventListener('click', e => {
+    s.el.addEventListener('click', async e => {
+      const fc = e.target.closest('[data-fcol]');
+      if (fc && S.get('categories', fc.dataset.fcol)) {
+        e.preventDefault();
+        const cur = S.get('categories', fc.dataset.fcol);
+        const col = await U.pickColor(cur.color, 'Couleur de « ' + cur.name + ' »');
+        if (col) { S.patch('categories', cur.id, { color: col }); s.el.querySelector('.flist').innerHTML = draw(); }
+        return;
+      }
       const o = e.target.closest('[data-only]');
       if (o) { e.preventDefault(); PL.setHidden(rows.map(r => r.id).filter(id => id !== o.dataset.only)); s.el.querySelector('.flist').innerHTML = draw(); }
       if (e.target.closest('[data-all]')) { PL.setHidden([]); s.el.querySelector('.flist').innerHTML = draw(); }

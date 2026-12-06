@@ -4,7 +4,7 @@
   const C = window.PCore, S = P.store, U = P.ui, PL = P.planner;
   const { esc, euro } = U;
   const st = { mode: 'month' };
-  let root;
+  let root, pendingRender = false;
 
   const sales = () => S.list('sales');
   const expenses = () => S.list('expenses');
@@ -65,8 +65,40 @@
     </svg><div class="chart-tip" hidden></div>`;
   }
 
+  /* ---------- Tâches et dossiers de tâches (hors produits) ---------- */
+  const lists = () => S.list('tasklists').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const tasksOf = lid => S.list('items').filter(i => !i.productId && (lid ? i.listId === lid : (!i.listId && i.categoryId === 'cat-business')))
+    .sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || ((a._t && a._t.title) || 0) - ((b._t && b._t.title) || 0));
+  function taskRows(lid) {
+    return tasksOf(lid).map(i => `<div class="row-item ${i.done ? 'done' : ''}" style="--c:${U.catColor(i.categoryId)}">
+        <button class="check ${i.done ? 'on' : ''}" data-tcheck2="${i.id}" aria-label="Cocher"></button>
+        <div class="ri-txt" data-topen2="${i.id}"><span class="ri-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span>${i.date ? `<small>📅 ${U.fmtShort(i.date)}${i.start && i.kind === 'timed' ? ' ' + i.start : ''}</small>` : ''}</div></div>`).join('');
+  }
+  function tasksHTML() {
+    const gen = tasksOf(null);
+    return `<h4 class="section">Tâches</h4>
+      <div class="card tlist"><div class="list">${taskRows(null) || '<p class="muted small">Ajoute des tâches Business qui ne dépendent d’aucun produit.</p>'}</div>
+        <form class="inline addtask2" data-list=""><input name="t" placeholder="Nouvelle tâche…" maxlength="120"><button class="btn soft">Ajouter</button></form></div>
+      ${lists().map(l => { const ts = tasksOf(l.id), d = ts.filter(x => x.done).length; return `<div class="card tlist" data-tl="${l.id}">
+        <div class="tl-head"><b>${esc(l.name)}</b><small>${d}/${ts.length}</small><button class="icon-btn" data-tlmenu="${l.id}" aria-label="Options">⋯</button></div>
+        <div class="list">${taskRows(l.id) || '<p class="muted small">Aucune tâche dans ce dossier.</p>'}</div>
+        <form class="inline addtask2" data-list="${l.id}"><input name="t" placeholder="Ajouter dans « ${esc(l.name)} »…" maxlength="120"><button class="btn soft">Ajouter</button></form></div>`; }).join('')}
+      <button class="btn soft block" data-b="newlist">＋ Nouveau dossier de tâches</button>`;
+  }
+  async function newList(cur) {
+    const s = U.sheet(`<form><div class="field"><label>Nom du dossier de tâches</label><input name="n" maxlength="40" value="${esc(cur ? cur.name : '')}" placeholder="Ex. 1. Lancement de la boutique" required></div>
+      <button class="btn primary block">${cur ? 'Renommer' : 'Créer'}</button></form>`, { title: cur ? 'Renommer le dossier' : 'Nouveau dossier de tâches', cls: 'small form' });
+    const f = s.el.querySelector('form'); setTimeout(() => f.n.focus(), 300);
+    f.addEventListener('submit', e => { e.preventDefault(); const n = f.n.value.trim(); if (!n) return;
+      if (cur) S.patch('tasklists', cur.id, { name: n }); else S.put('tasklists', { id: C.uid(), name: n, createdAt: Date.now() });
+      s.close(); });
+  }
+
   function render(el) {
     root = el || root;
+    const a = document.activeElement;
+    if (!el && a && a.matches && a.matches('.addtask2 input') && root.contains(a) && a.value) { pendingRender = true; return; }
+    pendingRender = false;
     const t = totals();
     const prods = products();
     root.innerHTML = `<header class="topbar plain"><div class="brand">Business</div></header>
@@ -87,6 +119,7 @@
           return `<button class="prod card" data-p="${p.id}"><div class="prod-top"><b>${esc(p.name)}</b><span class="sold">${unitsSold(p.id)} vendu${unitsSold(p.id) > 1 ? 's' : ''}</span></div>
             <div class="prod-sub"><span>${euro(p.price)} / unité</span>${tasks.length ? `<span class="prog"><i style="width:${(done / tasks.length) * 100}%"></i></span><span>${done}/${tasks.length} tâches</span>` : '<span class="muted">Aucune tâche</span>'}</div></button>`;
         }).join('') : '<p class="muted">Crée ton premier produit avec « + Produit ».</p>'}</div>
+        ${tasksHTML()}
       </div>`;
   }
 
@@ -232,10 +265,31 @@
         tip.innerHTML = `<b>${U.cap(U.MONTHS[+d.m.slice(5) - 1])} ${d.m.slice(0, 4)}${cum ? ' (cumul)' : ''}</b> · Bénéfices ${euro(cum ? d.cben : d.ben)} · Dépenses ${euro(cum ? d.cdep : d.dep)}`;
         return;
       }
+      const tc = e.target.closest('[data-tcheck2]'); if (tc) { const it = S.get('items', tc.dataset.tcheck2); if (it.recurrence) P.itemForm.open(PL.findInstance(it.id, null)); else PL.toggleItemDone(it); return; }
+      const to = e.target.closest('[data-topen2]'); if (to) { const it = S.get('items', to.dataset.topen2); P.itemForm.open(PL.findInstance(it.id, null)); return; }
+      const tm = e.target.closest('[data-tlmenu]');
+      if (tm) {
+        const l = S.get('tasklists', tm.dataset.tlmenu);
+        U.choice(l.name, [{ label: 'Renommer', value: 'rename', primary: true }, { label: 'Supprimer le dossier et ses tâches', value: 'del', danger: true }, { label: 'Annuler', value: null }]).then(async v => {
+          if (v === 'rename') newList(l);
+          if (v === 'del' && await U.confirmBox('Supprimer « ' + l.name + ' » ?', 'Les tâches de ce dossier seront aussi supprimées (et retirées du planning).', 'Supprimer')) {
+            tasksOf(l.id).forEach(i => S.remove('items', i.id)); S.remove('tasklists', l.id);
+          }
+        });
+        return;
+      }
       const p = e.target.closest('[data-p]'); if (p) { productSheet(p.dataset.p); return; }
       const b = e.target.closest('[data-b]'); if (!b) return;
-      ({ data: dataSheet, sale: () => saleSheet(), expense: () => expenseSheet(), product: () => productSheet() })[b.dataset.b]();
+      ({ data: dataSheet, sale: () => saleSheet(), expense: () => expenseSheet(), product: () => productSheet(), newlist: () => newList() })[b.dataset.b]();
     });
+    el.addEventListener('submit', e => {
+      const f = e.target.closest('.addtask2'); if (!f) return;
+      e.preventDefault();
+      const t = f.t.value.trim(); if (!t) return;
+      f.t.value = '';
+      S.put('items', { id: C.uid(), title: t, categoryId: S.data.categories['cat-business'] ? 'cat-business' : null, listId: f.dataset.list || null, productId: null, date: null, kind: 'none', done: false, recurrence: null });
+    });
+    el.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) render(); }, 50));
   }
   let bound = false;
   P.business = { mount(el) { if (!bound) { bind(el); bound = true; } render(el); }, render: () => root && render() , totals, series };

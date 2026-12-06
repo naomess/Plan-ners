@@ -48,6 +48,10 @@
         CL.push();
       }, err => { S.status.error = 'Synchronisation : ' + (err.code || err.message); S.emit('status'); });
     },
+    // photos : un document par image, chargé seulement quand on ouvre le dossier
+    async blobGet(id) { const snap = await F.getDoc(F.doc(db, 'users', CL.user.uid, 'blobs', id)); return snap.exists() ? snap.data().d : null; },
+    blobSet(id, data) { return F.setDoc(F.doc(db, 'users', CL.user.uid, 'blobs', id), { d: data, at: F.serverTimestamp() }); },
+    blobDel(id) { return F.deleteDoc(F.doc(db, 'users', CL.user.uid, 'blobs', id)); },
     schedule(delay = 800) { clearTimeout(timer); timer = setTimeout(() => CL.push(), delay); },
     async push() {
       if (pushing || !CL.user || !navigator.onLine) return;

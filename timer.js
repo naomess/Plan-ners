@@ -10,14 +10,22 @@
   const remaining = t => t.state === 'running' ? Math.max(0, t.endAt - Date.now()) : t.state === 'paused' ? t.remainingMs : t.durationMs;
   const fmt = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
 
+  const SC_NAME = 'Minuteur planner';
+  const iosTimerOn = () => localStorage.getItem('planner.iosTimer') === '1';
+  function launchIosTimer(ms) {
+    if (!iosTimerOn()) return;
+    const secs = Math.max(1, Math.round(ms / 1000));
+    setTimeout(() => { window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SC_NAME)}&input=text&text=${secs}`; }, 250);
+  }
   const T = P.timer = {
     start(id, durationMs, extra = {}) {
       unlockAudio();
       S.put('timers', Object.assign({ id, state: 'running', durationMs, endAt: Date.now() + durationMs, remainingMs: null, alerted: false }, extra));
       S.sync();
+      launchIosTimer(durationMs);
     },
     pause(id) { const t = get(id); if (t.state !== 'running') return; S.patch('timers', id, { state: 'paused', remainingMs: remaining(t), endAt: null }); S.sync(); },
-    resume(id) { const t = get(id); if (t.state !== 'paused') return; unlockAudio(); S.patch('timers', id, { state: 'running', endAt: Date.now() + t.remainingMs, remainingMs: null }); S.sync(); },
+    resume(id) { const t = get(id); if (t.state !== 'paused') return; unlockAudio(); S.patch('timers', id, { state: 'running', endAt: Date.now() + t.remainingMs, remainingMs: null }); S.sync(); launchIosTimer(t.remainingMs); },
     cancel(id) { S.patch('timers', id, { state: 'idle', endAt: null, remainingMs: null }); S.sync(); },
     promptTask(inst) {
       const dur = PL.duration(inst) || 25;
@@ -59,20 +67,64 @@
         ${t.state === 'paused' ? '<button class="btn primary big" data-ta="resume">Reprendre</button>' : ''}
         ${t.state !== 'idle' ? `<button class="btn soft big" data-ta="cancel">${finished ? 'OK' : 'Annuler'}</button>` : ''}
       </div>
-      ${!free && item ? `<div class="tbtns small"><button class="btn soft" data-ta="open">Ouvrir la tâche</button>${PL.isCheckable(item.categoryId) ? '<button class="btn soft" data-ta="check">✔︎ Cocher la tâche</button>' : ''}</div>` : ''}
+      ${t.state !== 'idle' && !finished ? `<div class="tbtns small"><button class="btn soft" data-ta="big">⤢ En grand</button></div>` : ''}
+      ${!free && item ? `<div class="tbtns small"><button class="btn soft" data-ta="open">Ouvrir la tâche</button><button class="btn soft" data-ta="check">✔︎ Cocher la tâche</button></div>` : ''}
     </div>`;
   }
   function render(el) {
     root = el || root;
     root.innerHTML = `<header class="topbar plain"><div class="brand">Chronomètre</div></header>
       <div class="timers">${card('free')}${card('task')}</div>
+      <div class="card ios-timer"><label class="frow"><span><b>Alerte même app fermée</b><br><small class="muted">Lance aussi le minuteur de l’iPhone (app Horloge) à chaque démarrage.</small></span><input type="checkbox" class="switch" data-iostimer ${iosTimerOn() ? 'checked' : ''}></label>
+        <button class="btn ghost block" data-ta="ioshelp">Comment l’activer (2 minutes, une seule fois)</button></div>
       <p class="muted small center">${P.LOCAL ? 'Les deux minuteurs peuvent tourner en même temps. Garde l’app ouverte pour entendre l’alerte de fin.' : 'Les deux minuteurs peuvent tourner en même temps. L’alerte de fin arrive aussi écran verrouillé si les notifications sont activées (Réglages ⚙︎).'}</p>`;
   }
+  function iosHelp() {
+    U.sheet(`<p class="small">Une app web ne peut pas sonner quand elle est fermée. L’astuce : plann’er lance <b>en même temps</b> le minuteur de l’iPhone, qui, lui, sonne toujours, même écran verrouillé.</p>
+      <ol class="steps">
+        <li>Ouvre l’app <b>Raccourcis</b> (préinstallée sur l’iPhone et l’iPad).</li>
+        <li>Touche <b>＋</b> en haut à droite pour créer un raccourci.</li>
+        <li>Touche le nom en haut et renomme-le exactement : <b>${SC_NAME}</b></li>
+        <li>Touche <b>Ajouter une action</b>, cherche <b>Démarrer le minuteur</b> et touche-la.</li>
+        <li>Dans l’action, touche le nombre, puis choisis <b>Entrée du raccourci</b>. Touche l’unité et choisis <b>secondes</b>.</li>
+        <li>Touche <b>OK</b> (ou ✓). C’est fini.</li>
+        <li>Reviens ici et active « Alerte même app fermée ».</li>
+      </ol>
+      <p class="muted small">Au démarrage d’un minuteur, l’app Raccourcis s’ouvre une seconde : reviens ensuite dans plann’er. La première fois, iOS demande l’autorisation : touche <b>Autoriser</b>. Si tu mets le minuteur de plann’er en pause ou l’annules, pense aussi à arrêter celui de l’iPhone (dans l’app Horloge ou sur l’écran verrouillé).</p>`, { title: 'Alerte même app fermée', cls: 'small' });
+  }
+  let wake = null;
+  async function bigMode(id) {
+    const v = document.createElement('div');
+    v.className = 'tbig'; v.style.zIndex = U.nextZ();
+    document.body.appendChild(v);
+    try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* */ }
+    const draw = () => {
+      const t = get(id); const r = remaining(t), fin = t.state === 'running' && r <= 0;
+      if (t.state === 'idle') { close(); return; }
+      v.innerHTML = `<button class="tbig-x" data-bg="close" aria-label="Réduire">✕</button>
+        <div class="tbig-t">${esc(id === 'free' ? 'Minuteur libre' : (t.title || 'Minuteur de tâche'))}</div>
+        <div class="tbig-d ${fin ? 'fin' : ''}" data-bigd>${fin ? '00:00' : fmt(r)}</div>
+        <div class="tbig-b">${t.state === 'running' && !fin ? '<button class="btn big" data-bg="pause">Pause</button>' : ''}${t.state === 'paused' ? '<button class="btn big" data-bg="resume">Reprendre</button>' : ''}${fin ? '<button class="btn big" data-bg="ok">OK</button>' : ''}</div>`;
+      v._sig = t.state + fin;
+    };
+    const iv = setInterval(() => {
+      const t = get(id), fin = t.state === 'running' && remaining(t) <= 0;
+      if (v._sig !== t.state + fin) draw(); else { const d = v.querySelector('[data-bigd]'); if (d) d.textContent = fmt(remaining(t)); }
+    }, 250);
+    const close = () => { clearInterval(iv); v.remove(); try { wake && wake.release(); } catch (e) { /* */ } wake = null; };
+    v.addEventListener('click', e => {
+      const b = e.target.closest('[data-bg]'); if (!b) return;
+      ({ close, pause: () => T.pause(id), resume: () => T.resume(id), ok: () => { T.cancel(id); close(); } })[b.dataset.bg]();
+    });
+    draw();
+  }
   function bind(el) {
+    el.addEventListener('change', e => { if (e.target.matches('[data-iostimer]')) { localStorage.setItem('planner.iosTimer', e.target.checked ? '1' : '0'); if (e.target.checked) U.toast('Pense à créer le raccourci « ' + SC_NAME + ' » (voir « Comment l’activer »).'); } });
     el.addEventListener('click', e => {
       const fm = e.target.closest('[data-fm]');
       if (fm) { el.querySelector('[name=fm]').value = fm.dataset.fm; el.querySelector('[name=fs]').value = 0; return; }
       const b = e.target.closest('[data-ta]'); if (!b) return;
+      if (b.dataset.ta === 'ioshelp') { iosHelp(); return; }
       const id = b.closest('[data-t]').dataset.t, t = get(id);
       switch (b.dataset.ta) {
         case 'start': {
@@ -80,6 +132,7 @@
           if (ms < 1000) { U.toast('Choisis une durée.'); return; }
           T.start('free', ms, { title: 'Minuteur libre' }); break;
         }
+        case 'big': bigMode(id); break;
         case 'pause': T.pause(id); break;
         case 'resume': T.resume(id); break;
         case 'cancel': T.cancel(id); break;
