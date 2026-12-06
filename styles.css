@@ -477,3 +477,9 @@ input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background
 .pb-l { font-weight: 700; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pb-track { flex: 1; height: 8px; border-radius: 4px; background: var(--rose-soft); overflow: hidden; } .pb-track i { display: block; height: 100%; background: var(--rose); border-radius: 4px; }
 .progbar b { color: var(--rose-d); font-size: 13px; } .progbar small { color: var(--muted); white-space: nowrap; }
+
+.remed { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; padding: 10px; background: var(--rose-xs); border-radius: 14px; }
+.remed .re-dl { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.re-modes { display: flex; width: 100%; } .re-modes button { flex: 1; font-size: 12px; padding: 6px 4px; }
+.re-same { display: flex; flex-direction: column; gap: 8px; }
+.re-fb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; } .re-fb .fbt { width: auto; min-height: 36px; padding: 4px 8px; }

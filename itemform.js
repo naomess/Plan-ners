@@ -74,10 +74,7 @@
 
         <div class="field row cat-rem" hidden><label for="catRemOn">Rappel de la catégorie <small class="muted cat-rem-txt"></small></label><input type="checkbox" class="switch" id="catRemOn" ${item && item.noCatReminder ? '' : 'checked'}></div>
         <div class="field row"><label for="remOn" class="rem-lbl">Rappel</label><input type="checkbox" class="switch" id="remOn" ${f.reminder ? 'checked' : ''}></div>
-        <div class="rem inline" ${f.reminder ? '' : 'hidden'}>
-          <select name="remDays">${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, '1 semaine avant']].map(([v, l]) => `<option value="${v}" ${f.reminder && +f.reminder.daysBefore === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          à <input type="time" name="remTime" value="${(f.reminder && f.reminder.time) || (f.kind === 'timed' ? C.fromMin(C.toMin(f.start) - 15) : '08:00')}">
-        </div>
+        <div class="rem" ${f.reminder ? '' : 'hidden'}>${U.remEditor(f.reminder || (f.kind === 'timed' ? { daysBefore: 0, offset: 15, time: '08:00' } : { daysBefore: 1, time: '18:00' }))}</div>
       </div>
       <p class="muted small undated-hint" ${f.dated ? 'hidden' : ''}>Sans date, la tâche reste dans « À planifier » jusqu’à ce que tu la places.</p>
 
@@ -126,12 +123,13 @@
       }
       form.querySelectorAll('[data-kind]').forEach(b => { b.disabled = !!forced && b.dataset.kind !== forced; });
       q('.kind-lock').hidden = !forced;
-      const cr = c.reminder && c.reminder.time ? c.reminder : null;
+      const cr = c.reminder && (c.reminder.time || c.reminder.offset != null) ? c.reminder : null;
       q('.cat-rem').hidden = !cr;
-      if (cr) q('.cat-rem-txt').textContent = `(${DAYTXT[+cr.daysBefore] || (cr.daysBefore + ' j avant')} à ${U.hhmm(cr.time)})`;
+      if (cr) q('.cat-rem-txt').textContent = `(${U.remText(cr)})`;
       q('.rem-lbl').textContent = cr ? 'Rappel en plus pour cette tâche' : 'Rappel';
     }
     applyCat(false);
+    U.remBind(q('.rem'));
     q('[name=date]').addEventListener('change', e => { q('[name=endDate]').min = e.target.value; });
     q('[name=preset]').addEventListener('change', e => { preset = e.target.value; q('.custom').hidden = preset !== 'custom'; q('.rec-end').hidden = preset === 'none'; });
     q('[name=freq]').addEventListener('change', e => { q('.wdays').hidden = e.target.value !== 'weekly'; });
@@ -174,7 +172,7 @@
         rec.count = et === 'count' ? Math.max(1, +v('count') || 1) : null;
       }
       out.recurrence = rec;
-      out.reminder = q('#remOn').checked ? { daysBefore: +v('remDays') || 0, time: v('remTime') || '08:00' } : null;
+      out.reminder = q('#remOn').checked ? U.remRead(q('.rem')) : null;
       out.noCatReminder = !q('.cat-rem').hidden ? !q('#catRemOn').checked : !!(item && item.noCatReminder);
       return out;
     }

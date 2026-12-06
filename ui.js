@@ -60,6 +60,57 @@
       s.el.addEventListener('change', e => { if (e.target.matches('[data-pcc]')) { done = true; resolve(e.target.value); s.close(); } });
     });
   }
+  /* ---------- Rappel : N jours avant à HH:MM, ou le jour même (au moment / X h Y min avant) ---------- */
+  function remText(r) {
+    if (!r) return 'aucun';
+    const d = +r.daysBefore || 0;
+    if (!d && r.offset != null) {
+      const o = +r.offset || 0;
+      if (!o) return 'au moment même';
+      const h = Math.floor(o / 60), m = o % 60;
+      return (h ? h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : '') : m + ' min') + ' avant';
+    }
+    return (d === 0 ? 'le jour même' : d === 1 ? 'la veille' : d + ' jours avant') + ' à ' + hhmm(r.time || '08:00');
+  }
+  function remEditor(r) {
+    r = r || { daysBefore: 1, time: '18:00' };
+    const d = +r.daysBefore || 0;
+    const mode = d ? 'days' : (r.offset != null ? ((+r.offset) ? 'before' : 'at') : 'fixed');
+    const o = +r.offset || 0;
+    return `<div class="remed">
+      <div class="inline"><input type="number" class="num" name="re_d" min="0" max="365" inputmode="numeric" value="${d}"><span class="re-dl"></span></div>
+      <div class="inline re-days"><span>à</span><input type="time" name="re_t" value="${r.time || '18:00'}"></div>
+      <div class="re-same">
+        <div class="seg small re-modes">${[['at', 'Au moment même'], ['before', 'Avant'], ['fixed', 'À une heure']].map(([k, l]) => `<button type="button" data-rem="${k}" class="${mode === k || (mode === 'days' && k === 'at') ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="inline re-before"><input type="number" class="num" name="re_h" min="0" max="23" inputmode="numeric" value="${Math.floor(o / 60)}"> h <input type="number" class="num" name="re_m" min="0" max="59" inputmode="numeric" value="${o % 60}"> min avant le début</div>
+        <div class="inline re-fixed"><span>à</span><input type="time" name="re_t2" value="${r.time || '08:00'}"></div>
+        <p class="muted small re-fb">Pour une tâche sans horaire, le rappel arrive le jour même à <input type="time" name="re_fb" value="${r.time || '08:00'}" class="fbt"></p>
+      </div></div>`;
+  }
+  function remBind(root) {
+    const ed = root.querySelector('.remed'); if (!ed) return;
+    const q = s => ed.querySelector(s);
+    const upd = () => {
+      const d = Math.max(0, +q('[name=re_d]').value || 0);
+      q('.re-dl').textContent = d === 0 ? 'jour avant : le jour même' : d === 1 ? 'jour avant : la veille' : 'jours avant';
+      q('.re-days').hidden = d === 0; q('.re-same').hidden = d !== 0;
+      const m = (ed.querySelector('[data-rem].on') || {}).dataset ? ed.querySelector('[data-rem].on').dataset.rem : 'at';
+      q('.re-before').hidden = m !== 'before'; q('.re-fixed').hidden = m !== 'fixed'; q('.re-fb').hidden = m === 'fixed';
+    };
+    ed.addEventListener('input', upd);
+    ed.addEventListener('click', e => { const b = e.target.closest('[data-rem]'); if (!b) return; ed.querySelectorAll('[data-rem]').forEach(x => x.classList.toggle('on', x === b)); upd(); });
+    upd();
+  }
+  function remRead(root) {
+    const ed = root.querySelector('.remed'); if (!ed) return null;
+    const q = s => ed.querySelector(s);
+    const d = Math.max(0, Math.round(+q('[name=re_d]').value || 0));
+    if (d) return { daysBefore: d, time: q('[name=re_t]').value || '18:00', offset: null };
+    const m = ed.querySelector('[data-rem].on').dataset.rem;
+    if (m === 'fixed') return { daysBefore: 0, time: q('[name=re_t2]').value || '08:00', offset: null };
+    const off = m === 'at' ? 0 : Math.max(0, (+q('[name=re_h]').value || 0) * 60 + (+q('[name=re_m]').value || 0));
+    return { daysBefore: 0, offset: off, time: q('[name=re_fb]').value || '08:00' };
+  }
   function closeAll() { [...stack].forEach(s => s.close()); }
 
   function choice(title, options, opts = {}) {
@@ -95,5 +146,5 @@
   function catName(id) { const c = P.store.data.categories[id]; return c && !c.deleted ? c.name : 'Sans catégorie'; }
   function categories() { return P.store.list('categories').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); }
 
-  P.ui = Object.assign(P.ui || {}, { nextZ, pickColor, esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
+  P.ui = Object.assign(P.ui || {}, { nextZ, pickColor, remText, remEditor, remBind, remRead, esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
 })();

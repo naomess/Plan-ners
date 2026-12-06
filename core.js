@@ -173,16 +173,22 @@
     for (const inst of instancesInRange(st, addDays(today, -1), addDays(today, 8))) {
       if (inst.done) continue;
       const list = [];
-      if (inst.reminder && inst.reminder.time) list.push(inst.reminder);
+      if (inst.reminder && (inst.reminder.time || inst.reminder.offset != null)) list.push(inst.reminder);
       const cat = records.categories && records.categories[inst.categoryId];
-      if (cat && !cat.deleted && cat.reminder && cat.reminder.time && !inst.noCatReminder) list.push(cat.reminder);
+      if (cat && !cat.deleted && cat.reminder && (cat.reminder.time || cat.reminder.offset != null) && !inst.noCatReminder) list.push(cat.reminder);
       const seen = new Set();
       for (const r of list) {
-        const fireDate = addDays(inst.date, -(+r.daysBefore || 0));
-        const k = fireDate + 'T' + r.time;
+        let fireDate, fireMs, k;
+        if (r.offset != null && !(+r.daysBefore)) {
+          if (inst.kind === 'timed' && inst.start) { fireMs = parisToMs(inst.date, inst.start) - (+r.offset || 0) * 60000; k = inst.date + 'O' + r.offset; }
+          else { fireMs = parisToMs(inst.date, r.time || '08:00'); k = inst.date + 'T' + (r.time || '08:00'); }
+        } else {
+          fireDate = addDays(inst.date, -(+r.daysBefore || 0));
+          k = fireDate + 'T' + r.time;
+          fireMs = parisToMs(fireDate, r.time);
+        }
         if (seen.has(k)) continue; seen.add(k);
-        const fireMs = parisToMs(fireDate, r.time);
-        if (fireMs <= nowMs && fireMs > nowMs - lookbackMs) out.push({ key: 'rem|' + inst.key + '|' + k, fireMs, inst });
+        if (fireMs <= nowMs && fireMs > nowMs - lookbackMs) out.push({ key: 'rem|' + inst.key + '|' + k, fireMs, inst, rem: r });
       }
     }
     return out;

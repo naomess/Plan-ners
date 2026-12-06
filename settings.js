@@ -41,7 +41,7 @@
   const KINDTXT = { allday: 'toujours journée entière', none: 'toujours sans heure', timed: 'toujours avec horaire' };
   function catSummary(c) {
     const parts = [];
-    if (c.reminder && c.reminder.time) parts.push('🔔 ' + (DAYTXT[+c.reminder.daysBefore] || '') + ' à ' + U.hhmm(c.reminder.time));
+    if (c.reminder && (c.reminder.time || c.reminder.offset != null)) parts.push('🔔 ' + U.remText(c.reminder));
     if (KINDTXT[c.kind]) parts.push(KINDTXT[c.kind]);
     if (c.checkable) parts.push('report à minuit');
     return parts.join(' · ') || 'aucun réglage particulier';
@@ -49,20 +49,19 @@
   function catSheet(id) {
     const c = S.get('categories', id); if (!c) return;
     let color = c.color;
-    const rem = c.reminder && c.reminder.time ? c.reminder : null;
+    const rem = c.reminder && (c.reminder.time || c.reminder.offset != null) ? c.reminder : null;
     const s = U.sheet(`<form>
       <div class="field"><label>Nom</label><div class="inline"><button type="button" class="swatch big" data-cp style="background:${color}" aria-label="Couleur"></button><input name="n" value="${esc(c.name)}" maxlength="30" required style="flex:1"></div></div>
-      <div class="field"><label>Rappel automatique pour toutes les tâches de cette catégorie</label>
-        <div class="inline"><select name="rd"><option value="">Aucun</option>${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, '1 semaine avant']].map(([v, l]) => `<option value="${v}" ${rem && +rem.daysBefore === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <span class="rt" ${rem ? '' : 'hidden'}>à <input type="time" name="rt" value="${rem ? rem.time : '18:00'}"></span></div>
-        <p class="muted small">Dans chaque tâche, tu peux désactiver ce rappel ou en ajouter un autre.</p></div>
+      <label class="frow"><span><b>Rappel automatique</b><br><small class="muted">pour toutes les tâches de cette catégorie</small></span><input type="checkbox" class="switch" name="ron" ${rem ? 'checked' : ''}></label>
+      <div class="rem-box" ${rem ? '' : 'hidden'}>${U.remEditor(rem)}<p class="muted small">Dans chaque tâche, tu peux désactiver ce rappel ou en ajouter un autre.</p></div>
       <div class="field"><label>Format des tâches</label><select name="k">
         ${[['', 'Au choix à chaque fois'], ['allday', 'Toujours journée entière'], ['none', 'Toujours sans heure'], ['timed', 'Toujours avec horaire']].map(([v, l]) => `<option value="${v}" ${(c.kind || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <label class="frow"><span>Proposer le report à minuit si non cochée</span><input type="checkbox" class="switch" name="ck" ${c.checkable ? 'checked' : ''}></label>
       <button class="btn primary block">Enregistrer</button>
       <button type="button" class="btn danger-soft block" data-cdel2>Supprimer la catégorie</button></form>`, { title: c.name, cls: 'small form' });
     const f = s.el.querySelector('form');
-    f.rd.addEventListener('change', () => { f.querySelector('.rt').hidden = f.rd.value === ''; });
+    U.remBind(f);
+    f.ron.addEventListener('change', () => { f.querySelector('.rem-box').hidden = !f.ron.checked; });
     f.addEventListener('click', async e => {
       if (e.target.closest('[data-cp]')) { const col = await U.pickColor(color, 'Couleur de « ' + c.name + ' »'); if (col) { color = col; f.querySelector('[data-cp]').style.background = col; } }
       if (e.target.closest('[data-cdel2]')) {
@@ -73,7 +72,7 @@
     f.addEventListener('submit', e => {
       e.preventDefault();
       S.patch('categories', id, { name: f.n.value.trim() || c.name, color, checkable: f.ck.checked, kind: f.k.value || null,
-        reminder: f.rd.value === '' ? null : { daysBefore: +f.rd.value, time: f.rt.value || '18:00' } });
+        reminder: f.ron.checked ? U.remRead(f) : null });
       S.emit('categories'); U.toast('Catégorie enregistrée ✔︎'); s.close();
     });
   }
@@ -121,7 +120,7 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version 1.5</p>`;
+      <p class="muted small center">plann’er · version 1.6</p>`;
     };
     draw();
     const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });
