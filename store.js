@@ -2,7 +2,7 @@
 (function () {
   const C = window.PCore;
   const P = window.P = window.P || {};
-  const COLS = ['items', 'occ', 'categories', 'products', 'sales', 'expenses', 'shortcuts', 'timers', 'reports', 'calendars', 'settings', 'folders', 'photos', 'notes', 'tasklists', 'courses', 'courseov', 'qnotes'];
+  const COLS = ['items', 'occ', 'categories', 'products', 'sales', 'expenses', 'shortcuts', 'timers', 'reports', 'calendars', 'settings', 'folders', 'photos', 'notes', 'tasklists', 'courses', 'courseov', 'qnotes', 'notifs'];
   const KEY = 'planner.v1';
 
   const DEFAULT_CATS = [

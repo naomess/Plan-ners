@@ -397,8 +397,13 @@
 
   /* ---------- Centre de notifications (notifications déjà reçues) ---------- */
   P.notifs = {
-    items: JSON.parse(localStorage.getItem('planner.notifs') || '[]'),
-    save() { localStorage.setItem('planner.notifs', JSON.stringify(this.items)); S.emit('notifs'); },
+    get items() { return S.list('notifs').sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)); },
+    set items(v) { /* compatibilité */ },
+    idFor: key => 'n-' + String(key).replace(/[^a-zA-Z0-9_|:.-]/g, '_').slice(0, 300),
+    exists(key) { const r = S.data.notifs[this.idFor(key)]; return !!r; },
+    save() { S.emit('notifs'); },
+    setDone(n, v) { S.patch('notifs', n.id, { done: !!v }); },
+    clearDone() { this.items.filter(n => this.isDone(n)).forEach(n => S.remove('notifs', n.id)); },
     // une notification est « faite » si on l'a cochée, ou si la tâche liée est cochée
     isDone(n) {
       if (n.done) return true;
@@ -406,22 +411,24 @@
       if (n.url && /[?&]report=/.test(n.url)) { const day = n.url.split('report=')[1]; const dec = (S.data.reports[day] && S.data.reports[day].decisions) || {}; if (!PL.openTasks(day).some(i => !dec[i.key])) return true; }
       return false;
     },
-    pending() { return (this.items || []).filter(n => !this.isDone(n) && !/^⏱/.test(n.title || '')); },
-    add(n) {
-      n = Object.assign({ id: C.uid(), createdAt: Date.now(), read: false }, n);
-      this.items.unshift(n); this.items = this.items.slice(0, 100);
-      localStorage.setItem('planner.notifs', JSON.stringify(this.items)); S.emit('notifs');
-      return n;
+    pending() { return this.items.filter(n => !this.isDone(n) && !/^⏱/.test(n.title || '')); },
+    add(n, key) {
+      const id = key ? this.idFor(key) : C.uid();
+      if (S.data.notifs[id]) return null; // déjà envoyée (sur cet appareil ou un autre)
+      return S.put('notifs', Object.assign({ id, key: key || null, createdAt: Date.now(), done: false }, n));
     },
-    async refresh() {
-      if (P.LOCAL || !S.token || !navigator.onLine) return;
+    // reprise des anciennes notifications enregistrées seulement sur l'appareil
+    migrate() {
       try {
-        const r = await S.api('/api/notifications');
-        this.items = r.items; localStorage.setItem('planner.notifs', JSON.stringify(r.items));
-        S.emit('notifs');
-      } catch (e) { /* hors ligne */ }
+        const old = JSON.parse(localStorage.getItem('planner.notifs') || '[]');
+        if (!old.length) return;
+        old.forEach(n => { if (!/^⏱/.test(n.title || '') && !S.data.notifs[n.id]) S.put('notifs', { id: n.id, title: n.title, body: n.body, url: n.url, itemId: n.itemId || null, origDate: n.origDate || null, createdAt: n.createdAt, done: !!n.done }, { silent: true }); });
+        localStorage.removeItem('planner.notifs');
+      } catch (e) { /* */ }
     },
+    async refresh() {},
   };
+
   function openBell() {
     const s = U.sheet('', { title: 'Notifications' });
     const draw = () => {
@@ -440,15 +447,15 @@
         const n = P.notifs.items.find(x => x.id === ck.dataset.ndone); if (!n) return;
         const wasDone = P.notifs.isDone(n);
         if (!wasDone) {
-          n.done = true;
+          P.notifs.setDone(n, true);
           if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (inst && !inst.done && PL.canCheck(inst)) PL.toggleDone(inst); }
         } else {
-          n.done = false;
+          P.notifs.setDone(n, false);
           if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (inst && inst.done) PL.toggleDone(inst); }
         }
-        P.notifs.save(); return;
+        return;
       }
-      if (e.target.closest('[data-nclear]')) { P.notifs.items = P.notifs.items.filter(n => !P.notifs.isDone(n)); P.notifs.save(); return; }
+      if (e.target.closest('[data-nclear]')) { P.notifs.clearDone(); return; }
       const b = e.target.closest('[data-url]'); if (!b) return;
       s.close(); P.app.handleUrl(b.dataset.url);
     });

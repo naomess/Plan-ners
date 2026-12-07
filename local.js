@@ -21,8 +21,10 @@
 
   const L = P.local = {
     // ajoute à la clochette + message à l'écran (+ bannière système si autorisée)
-    async alert(n, silent) {
-      P.notifs.add(n);
+    async alert(n, silent, key) {
+      const rec = P.notifs.add(n, key);
+      if (key && !rec) return; // déjà envoyée ailleurs
+      n = rec || n;
       U.toast(`${n.title} — ${n.body || ''}`);
       if (!silent) { ding(); navigator.vibrate && navigator.vibrate([200, 100, 200]); }
       try {
@@ -35,26 +37,32 @@
     check() {
       const now = Date.now(), done = sent();
       // rappels (jusqu'à 6 h de retard si l'app était fermée)
+      if (!L.ready) return; // on attend d'avoir reçu la liste commune des notifications
       for (const r of C.dueReminders(S.data, now, 6 * 3600e3)) {
-        if (done[r.key]) continue;
+        if (done[r.key] || P.notifs.exists(r.key)) { mark(r.key); continue; }
         mark(r.key);
         const i = r.inst;
-        L.alert({ title: `🔔 ${i.title}`, body: `${U.fmtLong(i.date)}${i.kind === 'timed' ? ' à ' + i.start : ''}`, url: `?item=${encodeURIComponent(i.item.id)}&date=${i.origDate}`, itemId: i.item.id, origDate: i.origDate });
+        L.alert({ title: `🔔 ${i.title}`, body: `${U.fmtLong(i.date)}${i.kind === 'timed' ? ' à ' + i.start : ''}`, url: `?item=${encodeURIComponent(i.item.id)}&date=${i.origDate}`, itemId: i.item.id, origDate: i.origDate }, false, r.key);
       }
       // report : tâches cochables non faites hier (proposé à minuit ou à la première ouverture)
       const y = C.addDays(C.parisToday(now), -1), key = 'report|' + y;
-      if (!done[key]) {
+      if (!done[key] && !P.notifs.exists(key)) {
         mark(key);
         const open = C.openCheckable(S.data, y);
         const dec = (S.data.reports[y] && S.data.reports[y].decisions) || {};
         const pending = open.filter(i => !dec[i.key]);
         if (pending.length) {
-          L.alert({ title: '🌙 Tâches à reporter', body: pending.length === 1 ? `« ${pending[0].title} » n’a pas été cochée hier.` : `${pending.length} tâches n’ont pas été cochées hier.`, url: '?report=' + y });
+          L.alert({ title: '🌙 Tâches à reporter', body: pending.length === 1 ? `« ${pending[0].title} » n’a pas été cochée hier.` : `${pending.length} tâches n’ont pas été cochées hier.`, url: '?report=' + y }, false, key);
           setTimeout(() => { if (!document.querySelector('.sheet-wrap')) P.app.handleUrl('?report=' + y); }, 800);
         }
       }
     },
+    ready: false,
     start() {
+      P.notifs.migrate();
+      // en mode synchronisé, on attend la première réception des données du compte
+      if (!P.CLOUD) L.ready = true;
+      setTimeout(() => { L.ready = true; }, 15000); // hors ligne : on n'attend pas indéfiniment
       setTimeout(() => L.check(), 1500);
       setInterval(() => { if (document.visibilityState === 'visible') L.check(); }, 20000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => L.check(), 800); });

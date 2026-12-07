@@ -63,6 +63,7 @@
           if (JSON.stringify(merged) !== JSON.stringify(local)) { S.data[d.col][rec.id] = merged; touched = true; }
         });
         S.status.lastSync = Date.now(); S.status.online = true; S.status.error = null;
+        if (P.local && !P.local.ready) { P.local.ready = true; setTimeout(() => P.local.check(), 300); }
         if (touched) { S.persist(true); S.emit('remote'); }
         S.ensureDefaults();
         S.emit('status');
