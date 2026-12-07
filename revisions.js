@@ -2,14 +2,16 @@
 (function () {
   const P = window.P, C = window.PCore, S = P.store, U = P.ui, PL = P.planner;
   const { esc } = U;
-  const CAND = ['cat-revisions', 'cat-devoirs', 'cat-controles', 'cat-epreuves'];
+  const CANDF = () => [PL.revCatId(), 'cat-devoirs', 'cat-controles', 'cat-epreuves'];
   const st = {
     date: C.parisToday(), view: localStorage.getItem('planner.rev.view') || 'day', seg: localStorage.getItem('planner.rev.seg') || 'folders',
     cats: new Set(JSON.parse(localStorage.getItem('planner.rev.cats') || '["cat-revisions","cat-devoirs","cat-controles"]')),
+    open: false,
   };
   let root, pendingRender = false;
   // étiquettes affichées : les catégories scolaires + celles ajoutées avec ＋
-  const shownCats = () => { const ids = CAND.concat([...st.cats].filter(id => !CAND.includes(id))); return ids.filter(id => S.get('categories', id)); };
+  const fixCats = () => { const rev = PL.revCatId(); if (st.cats.has('cat-revisions') && !S.get('categories', 'cat-revisions')) { st.cats.delete('cat-revisions'); st.cats.add(rev); } };
+  const shownCats = () => { fixCats(); const C0 = CANDF(); const ids = C0.concat([...st.cats].filter(id => !C0.includes(id))); return ids.filter(id => S.get('categories', id)); };
   const plusChip = '<button class="cchip more" data-rcatadd aria-label="Ajouter des catégories">＋</button><button class="cchip tt-chip" data-ttopen>🗓 Emploi du temps</button>';
   function catsSheet() {
     const s = U.sheet(`<p class="muted small">Choisis les catégories affichées dans la journée et la semaine de l’onglet Révisions.</p>
@@ -297,15 +299,17 @@
   function revWeekHTML() {
     if (!P.weeknote) return '';
     const today = C.parisToday();
-    let rows = '';
+    let rows = '', n = 0, nd = 0;
     for (let k = 0; k < 7; k++) {
       const d = C.addDays(today, k), its = P.weeknote.revItems(d);
       if (!its.length) continue;
+      n += its.length; nd += its.filter(c => c.done).length;
       rows += `<div class="rw-day"><div class="rw-h">${k === 0 ? 'Aujourd’hui' : U.fmtLong(d)}</div>${its.map(c => `<div class="rw-it ${c.done ? 'done' : ''}">
-        <button class="check sm ${c.done ? 'on' : ''}" data-rwck="${d}|${c.id}" aria-label="Cocher"></button><span>${esc(c.t)}</span>${c.minutes ? `<em>${P.progress.fmtH(c.minutes)}</em>` : ''}</div>`).join('')}</div>`;
+        <button class="check sm ${c.done ? 'on' : ''}" data-rwck="${d}|${c.id}" aria-label="Cocher"></button><span>${esc(P.weeknote.cleanText(c.t))}</span>${c.minutes ? `<em>${P.progress.fmtH(c.minutes)}</em>` : ''}</div>`).join('')}</div>`;
     }
-    return `<h4 class="section rfold-h">📝 Ma semaine · révisions</h4>
-      <div class="card rweek">${rows || '<p class="muted small">Dans l’Accueil › 📝, écris une case avec une matière, par ex. « Maths exercices p.42 (1h30) » : elle apparaîtra ici.</p>'}</div>`;
+    return `<section class="card rweek ${st.open ? 'open' : ''}">
+      <button class="rw-toggle" data-rwtoggle><b>📝 Ma semaine révision</b><span>${n ? `${nd}/${n}` : ''}</span><em>${st.open ? '▴' : '▾'}</em></button>
+      ${st.open ? `<div class="rw-body">${rows || '<p class="muted small">Dans l’Accueil › 📝, écris une case avec une matière, par ex. « Histoire finir texte + PowerPoint (30 min) » : elle apparaîtra ici.</p>'}</div>` : ''}</section>`;
   }
 
   /* ---------------- Rendu ---------------- */
@@ -318,8 +322,8 @@
     const y = root.scrollTop;
     root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><div class="top-actions"><button class="pill ghost" data-r="qnotes">🗒 Notes</button><button class="pill" data-r="add">＋ Ajouter</button></div></header>
       ${P.progress ? P.progress.card() : ''}
-      ${planHTML()}
       ${revWeekHTML()}
+      ${planHTML()}
       <h4 class="section rfold-h">📁 Dossiers</h4>
       <section class="rlower">${foldersHTML()}</section>`;
     root.querySelectorAll('[data-wday]').forEach(grow);
@@ -329,6 +333,7 @@
     el.addEventListener('click', e => {
       const ck = e.target.closest('[data-rcheck]');
       if (ck) { e.stopPropagation(); const inst = P.home.findVisible(ck.dataset.rcheck); if (inst) PL.toggleDone(inst); return; }
+      if (e.target.closest('[data-rwtoggle]')) { st.open = !st.open; render(); return; }
       const rw = e.target.closest('[data-rwck]'); if (rw) { const [d, id] = rw.dataset.rwck.split('|'); P.weeknote.toggleCheck(d, id); render(); return; }
       const co = e.target.closest('[data-course]'); if (co) { const [cid, cd] = co.dataset.course.split('|'); TT().courseSheet(cid, cd); return; }
       if (e.target.closest('[data-ttopen]')) { TT().manageSheet(); return; }
@@ -350,7 +355,7 @@
       if (nd) { setChecks(nd.dataset.ndel, chk => chk.filter(c => c.id !== nd.dataset.ci)); render(); return; }
       const a = e.target.closest('[data-r]'); if (!a) return;
       if (a.dataset.r === 'qnotes') { P.qnotes.menu(true); return; }
-      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions', catOnly: shownCats() });
+      if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: PL.revCatId(), catOnly: shownCats() });
       if (a.dataset.r === 'today') { st.date = C.parisToday(); render(); }
       if (a.dataset.r === 'newfolder') newFolder();
     });

@@ -614,3 +614,9 @@ input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background
 .topbar.plain .top-actions { display: flex; gap: 6px; }
 .tbig.th-bulles .tbig-ctl .btn.ghost-w, .tbig.th-aurore .tbig-ctl .btn.ghost-w { background: rgba(214,40,104,.35); color: #fff; }
 .tbig.th-bulles .tbig-d { text-shadow: 0 4px 24px rgba(200,30,90,.45); }
+
+.rweek { margin-bottom: 12px; padding: 0; overflow: hidden; }
+.rw-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 13px 14px; text-align: left; }
+.rw-toggle b { flex: 1; font-size: 16px; } .rw-toggle span { font-size: 12px; font-weight: 800; color: #6b4fd8; background: #efeaff; padding: 2px 8px; border-radius: 99px; }
+.rw-toggle em { font-style: normal; color: var(--rose); font-size: 16px; }
+.rw-body { padding: 0 14px 12px; border-top: 1px solid var(--rose-soft); padding-top: 8px; }

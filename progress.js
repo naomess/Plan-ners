@@ -2,7 +2,13 @@
 (function () {
   const P = window.P, C = window.PCore, S = P.store, U = P.ui, PL = P.planner;
   const { esc } = U;
-  const cats = () => { const r = S.get('settings', 'progress'); return (r && r.cats && r.cats.length) ? r.cats : ['cat-revisions']; };
+  const cats = () => {
+    const r = S.get('settings', 'progress'), rev = PL.revCatId();
+    let list = (r && r.cats && r.cats.length) ? r.cats.slice() : [rev];
+    // l'ancienne catégorie Révisions supprimée est remplacée par la nouvelle
+    list = list.map(id => (id === 'cat-revisions' && !S.get('categories', id)) ? rev : id).filter((id, i, a) => a.indexOf(id) === i && S.get('categories', id));
+    return list.length ? list : [rev];
+  };
   const fmtH = m => { m = Math.round(m); const h = Math.floor(m / 60), mm = m % 60; return h ? `${h} h${mm ? ' ' + String(mm).padStart(2, '0') : ''}` : `${mm} min`; };
   const PR = P.progress = {
     cats,
@@ -14,7 +20,7 @@
         if (!(i.kind === 'timed' && i.start) && !(+i.duration > 0)) continue;
         const d = PL.duration(i) || 0; total += d; if (i.done) done += d;
       }
-      if (set.has('cat-revisions') && P.weeknote) for (const c of P.weeknote.revItems(day)) { if (!c.minutes) continue; total += c.minutes; if (c.done) done += c.minutes; }
+      if (set.has(PL.revCatId()) && P.weeknote) for (const c of P.weeknote.revItems(day)) { if (!c.minutes) continue; total += c.minutes; if (c.done) done += c.minutes; }
       return { total, done, pct: total ? Math.round(done / total * 100) : 100 };
     },
     label() { return cats().map(id => U.catName(id)).join(' + '); },

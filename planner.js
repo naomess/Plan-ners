@@ -66,6 +66,12 @@
       return { top, timed };
     },
     jewishVisible() { return this.isVisible('jewish'); },
+    revCatId() {
+      const c0 = S.get('categories', 'cat-revisions'); if (c0) return c0.id;
+      const n = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const c = S.list('categories').find(c1 => /revision/.test(n(c1.name)));
+      return c ? c.id : 'cat-revisions';
+    },
     unschedHidden() { const r = S.get('settings', 'unsched'); return new Set((r && r.hidden) || []); },
     unscheduled() {
       const hid = this.unschedHidden();

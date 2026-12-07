@@ -89,10 +89,14 @@
     }
     return 0;
   }
+  // texte sans la durée entre parenthèses : « Histoire finir texte (30 min) » → « Histoire finir texte »
+  function cleanText(t) {
+    return String(t || '').replace(/\(([^)]*)\)/g, (all, inner) => minutesOf('(' + inner + ')') ? '' : all).replace(/\s{2,}/g, ' ').trim();
+  }
   function revItems(d) {
     const n = S.get('notes', 'day-' + d);
     return ((n && n.checks) || []).filter(c => c.t && hasSubject(c.t)).map(c => Object.assign({}, c, { date: d, minutes: minutesOf(c.t) }));
   }
   function toggleCheck(d, id) { setChecks(d, chk => chk.map(c => c.id === id ? Object.assign({}, c, { done: !c.done }) : c)); S.emit('notes'); }
-  P.weeknote = { html, bind, grow, revItems, minutesOf, hasSubject, toggleCheck };
+  P.weeknote = { html, bind, grow, revItems, minutesOf, hasSubject, toggleCheck, cleanText };
 })();
