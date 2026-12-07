@@ -8,17 +8,19 @@
     const checks = fn(((cur && cur.checks) || []).map(c => Object.assign({}, c)));
     S.put('notes', { id: 'day-' + d, date: d, checks }, { silent: true });
   }
-  const grow = t => { t.style.height = 'auto'; t.style.height = Math.max(46, t.scrollHeight) + 'px'; };
+  const grow = t => { t.style.height = 'auto'; t.style.height = Math.max(t.value ? 40 : 30, t.scrollHeight) + 'px'; };
   function html() {
     const today = C.parisToday();
     let h = '';
     for (let k = 0; k < 7; k++) {
       const d = C.addDays(today, k), n = S.get('notes', 'day-' + d), checks = (n && n.checks) || [];
+      const txt = n ? n.text || '' : '', compact = !txt.trim() && checks.length;
+      const ta = `<textarea data-wday="${d}" rows="1" class="${compact ? 'wt-empty' : ''}" placeholder="${compact ? '＋ texte' : 'Écris ici…'}">${esc(txt)}</textarea>`;
       h += `<div class="wday"><div class="wd-h">${U.fmtLong(d)}${k === 0 ? ' <small>aujourd’hui</small>' : ''}</div>
-        <textarea data-wday="${d}" rows="2" placeholder="Écris ici…">${esc(n ? n.text || '' : '')}</textarea>
+        ${compact ? '' : ta}
         <div class="wchecks">${checks.map(c => `<div class="wckrow ${c.done ? 'done' : ''}"><button class="check sm ${c.done ? 'on' : ''}" data-ncheck="${d}" data-ci="${c.id}" aria-label="Cocher"></button>
           <input value="${esc(c.t)}" data-nct="${d}" data-ci="${c.id}" placeholder="Tâche…" enterkeyhint="next"><button class="wdel" data-ndel="${d}" data-ci="${c.id}" aria-label="Supprimer">✕</button></div>`).join('')}</div>
-        <button class="wadd" data-nadd="${d}">☐ Ajouter une case à cocher</button></div>`;
+        ${compact ? ta : ''}<button class="wadd" data-nadd="${d}">☐ Ajouter une case à cocher</button></div>`;
     }
     return `<div class="weeknote">${h}</div>`;
   }
@@ -61,5 +63,36 @@
     });
     return { isEditing: () => editing(root), markPending: () => { pending = true; } };
   }
-  P.weeknote = { html, bind, grow };
+  /* ---------- Cases de révision : celles qui contiennent un nom de matière ---------- */
+  const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const BASE_SUBJECTS = ['maths', 'math', 'mathematiques', 'anglais', 'espagnol', 'allemand', 'italien', 'hebreu', 'francais', 'histoire', 'geo', 'geographie', 'hg', 'histoire-geo',
+    'svt', 'bio', 'biologie', 'physique', 'chimie', 'pc', 'physique-chimie', 'philo', 'philosophie', 'ses', 'nsi', 'eps', 'sport', 'emc', 'latin', 'grec', 'oulpena', 'ens sci', 'enseignement scientifique', 'techno', 'musique', 'arts'];
+  function subjectWords() {
+    const set = new Set(BASE_SUBJECTS);
+    S.list('courses').forEach(c => {
+      const n = norm(c.subject); set.add(n);
+      n.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !['lv1', 'lv2', 'les', 'des'].includes(w)).forEach(w => set.add(w));
+    });
+    return [...set];
+  }
+  function hasSubject(text) {
+    const t = ' ' + norm(text).replace(/[^a-z0-9-]+/g, ' ') + ' ';
+    return subjectWords().some(w => t.includes(' ' + w + ' ') || (w.length >= 5 && t.includes(w)));
+  }
+  // « (1h30) », « (2h) », « (45 min) », « (1 h 15) » → minutes
+  function minutesOf(text) {
+    const m = String(text || '').match(/\(([^)]*)\)/g); if (!m) return 0;
+    for (const g of m) {
+      const x = norm(g).replace(/[()\s]/g, '');
+      let r = x.match(/^(\d+)h(\d+)?(min)?$/); if (r) return (+r[1]) * 60 + (+(r[2] || 0));
+      r = x.match(/^(\d+)(min|mn|m)$/); if (r) return +r[1];
+    }
+    return 0;
+  }
+  function revItems(d) {
+    const n = S.get('notes', 'day-' + d);
+    return ((n && n.checks) || []).filter(c => c.t && hasSubject(c.t)).map(c => Object.assign({}, c, { date: d, minutes: minutesOf(c.t) }));
+  }
+  function toggleCheck(d, id) { setChecks(d, chk => chk.map(c => c.id === id ? Object.assign({}, c, { done: !c.done }) : c)); S.emit('notes'); }
+  P.weeknote = { html, bind, grow, revItems, minutesOf, hasSubject, toggleCheck };
 })();

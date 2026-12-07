@@ -39,7 +39,7 @@
         if (done[r.key]) continue;
         mark(r.key);
         const i = r.inst;
-        L.alert({ title: `🔔 ${i.title}`, body: `${U.fmtLong(i.date)}${i.kind === 'timed' ? ' à ' + i.start : ''}`, url: `?item=${encodeURIComponent(i.item.id)}&date=${i.origDate}` });
+        L.alert({ title: `🔔 ${i.title}`, body: `${U.fmtLong(i.date)}${i.kind === 'timed' ? ' à ' + i.start : ''}`, url: `?item=${encodeURIComponent(i.item.id)}&date=${i.origDate}`, itemId: i.item.id, origDate: i.origDate });
       }
       // report : tâches cochables non faites hier (proposé à minuit ou à la première ouverture)
       const y = C.addDays(C.parisToday(now), -1), key = 'report|' + y;

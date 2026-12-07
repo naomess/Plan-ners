@@ -66,13 +66,15 @@
       return { top, timed };
     },
     jewishVisible() { return this.isVisible('jewish'); },
+    unschedHidden() { const r = S.get('settings', 'unsched'); return new Set((r && r.hidden) || []); },
     unscheduled() {
-      return S.list('items').filter(i => !i.date).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a._t && b._t ? (a._t.title || 0) - (b._t.title || 0) : 0));
+      const hid = this.unschedHidden();
+      return S.list('items').filter(i => !i.date && !hid.has(i.categoryId || 'none')).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a._t && b._t ? (a._t.title || 0) - (b._t.title || 0) : 0));
     },
     // rond à cocher dans le planning : seulement les tâches avec un horaire ou une durée
     canCheck(i) {
       if (!i || i.item.readonly) return false;
-      const c = S.get('categories', i.categoryId), mode = (c && c.checkMode) || 'auto';
+      const c = S.get('categories', i.categoryId), own = i.item && i.item.checkMode, mode = (own && own !== 'auto') ? own : ((c && c.checkMode) || 'auto');
       if (mode === 'never') return false;
       if (mode === 'always') return true;
       return !(i.endDate && i.date && i.endDate > i.date) && ((i.kind === 'timed' && !!i.start) || +i.duration > 0);

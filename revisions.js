@@ -293,6 +293,21 @@
   }
   function grow(t) { t.style.height = 'auto'; t.style.height = Math.max(46, t.scrollHeight) + 'px'; }
 
+  /* ---------------- Cases de révision de « Ma semaine » ---------------- */
+  function revWeekHTML() {
+    if (!P.weeknote) return '';
+    const today = C.parisToday();
+    let rows = '';
+    for (let k = 0; k < 7; k++) {
+      const d = C.addDays(today, k), its = P.weeknote.revItems(d);
+      if (!its.length) continue;
+      rows += `<div class="rw-day"><div class="rw-h">${k === 0 ? 'Aujourd’hui' : U.fmtLong(d)}</div>${its.map(c => `<div class="rw-it ${c.done ? 'done' : ''}">
+        <button class="check sm ${c.done ? 'on' : ''}" data-rwck="${d}|${c.id}" aria-label="Cocher"></button><span>${esc(c.t)}</span>${c.minutes ? `<em>${P.progress.fmtH(c.minutes)}</em>` : ''}</div>`).join('')}</div>`;
+    }
+    return `<h4 class="section rfold-h">📝 Ma semaine · révisions</h4>
+      <div class="card rweek">${rows || '<p class="muted small">Dans l’Accueil › 📝, écris une case avec une matière, par ex. « Maths exercices p.42 (1h30) » : elle apparaîtra ici.</p>'}</div>`;
+  }
+
   /* ---------------- Rendu ---------------- */
   function render(el) {
     root = el || root;
@@ -301,9 +316,10 @@
     if (a && a.matches && a.matches('[data-wday], [data-nct], .addtask2 input') && root.contains(a)) { pendingRender = true; return; }
     pendingRender = false;
     const y = root.scrollTop;
-    root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><button class="pill" data-r="add">＋ Ajouter</button></header>
+    root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><div class="top-actions"><button class="pill ghost" data-r="qnotes">🗒 Notes</button><button class="pill" data-r="add">＋ Ajouter</button></div></header>
       ${P.progress ? P.progress.card() : ''}
       ${planHTML()}
+      ${revWeekHTML()}
       <h4 class="section rfold-h">📁 Dossiers</h4>
       <section class="rlower">${foldersHTML()}</section>`;
     root.querySelectorAll('[data-wday]').forEach(grow);
@@ -313,6 +329,7 @@
     el.addEventListener('click', e => {
       const ck = e.target.closest('[data-rcheck]');
       if (ck) { e.stopPropagation(); const inst = P.home.findVisible(ck.dataset.rcheck); if (inst) PL.toggleDone(inst); return; }
+      const rw = e.target.closest('[data-rwck]'); if (rw) { const [d, id] = rw.dataset.rwck.split('|'); P.weeknote.toggleCheck(d, id); render(); return; }
       const co = e.target.closest('[data-course]'); if (co) { const [cid, cd] = co.dataset.course.split('|'); TT().courseSheet(cid, cd); return; }
       if (e.target.closest('[data-ttopen]')) { TT().manageSheet(); return; }
       if (e.target.closest('[data-wstart]')) { PL.pickWeekStart(); return; }
@@ -332,6 +349,7 @@
       const nd = e.target.closest('[data-ndel]');
       if (nd) { setChecks(nd.dataset.ndel, chk => chk.filter(c => c.id !== nd.dataset.ci)); render(); return; }
       const a = e.target.closest('[data-r]'); if (!a) return;
+      if (a.dataset.r === 'qnotes') { P.qnotes.menu(true); return; }
       if (a.dataset.r === 'add') P.itemForm.open(null, { date: st.date, categoryId: 'cat-revisions', catOnly: shownCats() });
       if (a.dataset.r === 'today') { st.date = C.parisToday(); render(); }
       if (a.dataset.r === 'newfolder') newFolder();

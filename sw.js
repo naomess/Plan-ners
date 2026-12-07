@@ -1,8 +1,8 @@
 /* plann'er (version gratuite) — service worker : app disponible hors ligne */
-const VERSION = 'planner-sync-v1.12.0';
+const VERSION = 'planner-sync-v1.13.0';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'config.js', 'firebase-bundle.js', 'sync.js',
   'core.js', 'store.js', 'hebcal.js', 'ui.js', 'planner.js', 'home.js', 'itemform.js',
-  'timer.js', 'business.js', 'shortcuts.js', 'settings.js', 'progress.js', 'timetable.js', 'photos.js', 'weeknote.js', 'revisions.js', 'local.js', 'app.js',
+  'timer.js', 'business.js', 'shortcuts.js', 'settings.js', 'progress.js', 'timetable.js', 'photos.js', 'weeknote.js', 'qnotes.js', 'revisions.js', 'local.js', 'app.js',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

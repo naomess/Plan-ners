@@ -19,13 +19,14 @@
     root = el || root;
     if (!el && noteCtl && noteCtl.isEditing()) { noteCtl.markPending(); return; }
     const n = PL.unscheduled().filter(i => !i.done).length;
-    const unread = (P.notifs.items || []).filter(x => !x.read).length;
+    const unread = P.notifs.pending().length;
     root.innerHTML = `
       <header class="topbar">
         <button class="icon-btn" data-act="settings" aria-label="Réglages">${ICON.gear}</button>
         <div class="brand">plann<span>’</span>er</div>
         <div class="top-actions">
           <button class="pill plan-btn" data-act="unscheduled">${ICON.tray}<span>À planifier</span>${n ? `<b>${n}</b>` : ''}</button>
+          <button class="icon-btn" data-act="qnotes" aria-label="Notes"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></button>
           <button class="icon-btn bell" data-act="bell" aria-label="Notifications">${ICON.bell}${unread ? `<i class="badge">${unread > 9 ? '9+' : unread}</i>` : ''}</button>
         </div>
       </header>
@@ -333,6 +334,7 @@
   }
   function openUnscheduled() {
     const s = U.sheet(`<p class="muted small">Les tâches sans date, que tu placeras plus tard. Touche une tâche pour la modifier ou « Placer » pour lui donner une date.</p>
+      <button class="pill small ghost ufilter" data-ufilter>${ICON.layers}<span>Catégories affichées${PL.unschedHidden().size ? ' (' + PL.unschedHidden().size + ' masquée' + (PL.unschedHidden().size > 1 ? 's' : '') + ')' : ''}</span></button>
       <div class="list" id="ulist">${unschedList(false)}</div>
       <button class="btn primary block" data-new>+ Nouvelle tâche à planifier</button>`, { title: 'À planifier' });
     const off = S.on(() => { const l = s.el.querySelector('#ulist'); if (l) l.innerHTML = unschedList(false); });
@@ -346,6 +348,17 @@
       const r = e.target.closest('[data-uid]');
       if (r) { P.itemForm.open(PL.findInstance(r.dataset.uid, null)); return; }
       if (e.target.closest('[data-new]')) P.itemForm.open(null, { undated: true });
+      if (e.target.closest('[data-ufilter]')) {
+        const hid = PL.unschedHidden();
+        const rows = U.categories().map(c => ({ id: c.id, name: c.name, color: c.color })).concat([{ id: 'none', name: 'Sans catégorie', color: '#b9a3ad' }]);
+        const f = U.sheet(`<p class="muted small">Choisis les catégories visibles dans « À planifier ». Rien n’est supprimé.</p>
+          <div class="flist">${rows.map(r2 => `<label class="frow"><i class="sw" style="background:${r2.color}"></i><span>${esc(r2.name)}</span><input type="checkbox" class="switch" data-uf="${r2.id}" ${hid.has(r2.id) ? '' : 'checked'}></label>`).join('')}</div>
+          <button class="btn primary block" data-ufok>Enregistrer</button>`, { title: 'Catégories affichées', cls: 'small' });
+        f.el.querySelector('[data-ufok]').onclick = () => {
+          S.put('settings', { id: 'unsched', hidden: [...f.el.querySelectorAll('[data-uf]')].filter(x => !x.checked).map(x => x.dataset.uf) });
+          f.close(); const b = s.el.querySelector('[data-ufilter] span'); if (b) { const n = PL.unschedHidden().size; b.textContent = 'Catégories affichées' + (n ? ` (${n} masquée${n > 1 ? 's' : ''})` : ''); }
+        };
+      }
     });
   }
 
@@ -385,6 +398,15 @@
   /* ---------- Centre de notifications (notifications déjà reçues) ---------- */
   P.notifs = {
     items: JSON.parse(localStorage.getItem('planner.notifs') || '[]'),
+    save() { localStorage.setItem('planner.notifs', JSON.stringify(this.items)); S.emit('notifs'); },
+    // une notification est « faite » si on l'a cochée, ou si la tâche liée est cochée
+    isDone(n) {
+      if (n.done) return true;
+      if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (!inst) return true; if (inst.done) return true; }
+      if (n.url && /[?&]report=/.test(n.url)) { const day = n.url.split('report=')[1]; const dec = (S.data.reports[day] && S.data.reports[day].decisions) || {}; if (!PL.openTasks(day).some(i => !dec[i.key])) return true; }
+      return false;
+    },
+    pending() { return (this.items || []).filter(n => !this.isDone(n) && !/^⏱/.test(n.title || '')); },
     add(n) {
       n = Object.assign({ id: C.uid(), createdAt: Date.now(), read: false }, n);
       this.items.unshift(n); this.items = this.items.slice(0, 100);
@@ -401,18 +423,35 @@
     },
   };
   function openBell() {
-    const list = P.notifs.items;
-    const s = U.sheet(list.length ? `<div class="list">${list.map(n => `<button class="notif ${n.read ? '' : 'unread'}" data-url="${esc(n.url || '')}">
-        <b>${esc(n.title)}</b><span>${esc(n.body || '')}</span><small>${new Date(n.createdAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })}</small></button>`).join('')}</div>`
-      : '<p class="muted">Aucune notification reçue pour l’instant.</p>', { title: 'Notifications' });
+    const s = U.sheet('', { title: 'Notifications' });
+    const draw = () => {
+      const list = (P.notifs.items || []).filter(n => !/^⏱/.test(n.title || ''));
+      s.el.innerHTML = list.length ? `<p class="muted small">Coche une notification quand c’est fait : si elle concerne une tâche, la tâche est cochée aussi.</p><div class="list">${list.map(n => {
+        const done = P.notifs.isDone(n);
+        return `<div class="notif ${done ? 'ndone' : 'unread'}"><button class="check ${done ? 'on' : ''}" data-ndone="${n.id}" aria-label="Cocher"></button>
+          <button class="n-txt" data-url="${esc(n.url || '')}"><b>${esc(n.title)}</b><span>${esc(n.body || '')}</span><small>${new Date(n.createdAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })}</small></button></div>`;
+      }).join('')}</div><button class="btn ghost block" data-nclear>Effacer les notifications cochées</button>` : '<p class="muted">Aucune notification reçue pour l’instant.</p>';
+    };
+    draw();
+    const off = S.on(draw); const c0 = s.close; s.close = () => { off(); c0(); };
     s.el.addEventListener('click', e => {
+      const ck = e.target.closest('[data-ndone]');
+      if (ck) {
+        const n = P.notifs.items.find(x => x.id === ck.dataset.ndone); if (!n) return;
+        const wasDone = P.notifs.isDone(n);
+        if (!wasDone) {
+          n.done = true;
+          if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (inst && !inst.done && PL.canCheck(inst)) PL.toggleDone(inst); }
+        } else {
+          n.done = false;
+          if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (inst && inst.done) PL.toggleDone(inst); }
+        }
+        P.notifs.save(); return;
+      }
+      if (e.target.closest('[data-nclear]')) { P.notifs.items = P.notifs.items.filter(n => !P.notifs.isDone(n)); P.notifs.save(); return; }
       const b = e.target.closest('[data-url]'); if (!b) return;
       s.close(); P.app.handleUrl(b.dataset.url);
     });
-    if (P.LOCAL && list.some(n => !n.read)) { list.forEach(n => { n.read = true; }); localStorage.setItem('planner.notifs', JSON.stringify(list)); setTimeout(() => S.emit('notifs'), 300); }
-    else if (list.some(n => !n.read) && navigator.onLine) {
-      S.api('/api/notifications/read', { body: {} }).then(() => { list.forEach(n => { n.read = true; }); localStorage.setItem('planner.notifs', JSON.stringify(list)); S.emit('notifs'); }).catch(() => {});
-    }
   }
 
   /* ---------- Report de minuit ---------- */
@@ -475,6 +514,7 @@
         case 'add': P.itemForm.open(null, { date: st.view === 'day' || st.view === 'week' ? (st.view === 'week' && PL.weekStart(C.parisToday()) === PL.weekStart(st.date) ? C.parisToday() : st.date) : null }); break;
         case 'unscheduled': openUnscheduled(); break;
         case 'bell': openBell(); break;
+        case 'qnotes': P.qnotes.menu(false); break;
         case 'filter': openFilter(); break;
         case 'settings': P.settings.open(); break;
         case 'today': st.date = C.parisToday(); renderView(); break;

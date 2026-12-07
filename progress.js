@@ -14,6 +14,7 @@
         if (!(i.kind === 'timed' && i.start) && !(+i.duration > 0)) continue;
         const d = PL.duration(i) || 0; total += d; if (i.done) done += d;
       }
+      if (set.has('cat-revisions') && P.weeknote) for (const c of P.weeknote.revItems(day)) { if (!c.minutes) continue; total += c.minutes; if (c.done) done += c.minutes; }
       return { total, done, pct: total ? Math.round(done / total * 100) : 100 };
     },
     label() { return cats().map(id => U.catName(id)).join(' + '); },

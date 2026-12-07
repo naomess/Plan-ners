@@ -60,7 +60,7 @@
       <div class="ring" style="--p:${Math.min(1, pct) * 360}deg"><div class="tdisp" data-disp="${id}">${finished ? '00:00' : fmt(r)}</div></div>
       ${finished ? '<p class="tdone">Temps écoulé !</p>' : ''}
       ${free && t.state === 'idle' ? `<div class="dur-picker"><input type="number" name="fm" min="0" max="600" value="${Math.floor(t.durationMs / 60000)}" inputmode="numeric"> min <input type="number" name="fs" min="0" max="59" value="${Math.round(t.durationMs / 1000) % 60}" inputmode="numeric"> s</div>
-        <div class="presets">${[1, 5, 10, 15, 20, 25, 45, 60].map(m => `<button class="pill" data-fm="${m}">${m} min</button>`).join('')}</div>` : ''}
+        <div class="presets">${[1, 5, 10, 15, 20, 25, 30, 45, 60].map(m => `<button class="pill" data-fm="${m}">${m} min</button>`).join('')}</div>` : ''}
       <div class="tbtns">
         ${t.state === 'idle' ? '<button class="btn primary big" data-ta="start">Démarrer</button>' : ''}
         ${t.state === 'running' && !finished ? '<button class="btn primary big" data-ta="pause">Pause</button>' : ''}
@@ -125,16 +125,33 @@
       <p class="muted small">Au démarrage d’un minuteur, l’app Raccourcis s’ouvre une seconde : reviens ensuite dans plann’er. La première fois, iOS demande l’autorisation : touche <b>Autoriser</b>. Si tu mets le minuteur de plann’er en pause ou l’annules, pense aussi à arrêter celui de l’iPhone (dans l’app Horloge ou sur l’écran verrouillé).</p>`, { title: 'Alerte même app fermée', cls: 'small' });
   }
   let wake = null;
+  const THEMES = [['rose', 'Rose'], ['aurore', 'Aurore'], ['nuit', 'Nuit étoilée'], ['pluie', 'Pluie cosy'], ['bulles', 'Bulles']];
+  function themeBg(th) {
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    let parts = '';
+    if (th === 'nuit') for (let i = 0; i < 70; i++) parts += `<i class="star" style="left:${rnd(0, 100)}%;top:${rnd(0, 100)}%;animation-delay:${rnd(0, 4)}s;transform:scale(${rnd(.4, 1.3)})"></i>`;
+    if (th === 'pluie') for (let i = 0; i < 60; i++) parts += `<i class="drop" style="left:${rnd(0, 100)}%;animation-delay:${rnd(0, 2)}s;animation-duration:${rnd(.8, 1.6)}s"></i>`;
+    if (th === 'bulles') for (let i = 0; i < 26; i++) { const z = rnd(14, 60); parts += `<i class="bub" style="left:${rnd(0, 100)}%;width:${z}px;height:${z}px;animation-delay:${rnd(0, 10)}s;animation-duration:${rnd(8, 16)}s"></i>`; }
+    if (th === 'aurore') parts = '<i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>';
+    if (th === 'nuit') parts += '<i class="moon"></i>';
+    if (th === 'pluie') parts += '<i class="lamp"></i>';
+    return parts;
+  }
   async function bigMode(id) {
     const v = document.createElement('div');
-    v.className = 'tbig'; v.style.zIndex = U.nextZ();
+    let theme = localStorage.getItem('planner.timerTheme') || 'aurore';
+    v.className = 'tbig th-' + theme; v.style.zIndex = U.nextZ();
+    v.innerHTML = `<div class="tbig-bg">${themeBg(theme)}</div><div class="tbig-fg"></div><div class="tbig-bar"><i></i></div>`;
     document.body.appendChild(v);
+    const fg = v.querySelector('.tbig-fg');
+    const setTheme = th => { theme = th; localStorage.setItem('planner.timerTheme', th); v.className = 'tbig th-' + th; v.querySelector('.tbig-bg').innerHTML = themeBg(th); };
     try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { /* */ }
     const draw = () => {
       const t = get(id); const r = remaining(t), fin = t.state === 'running' && r <= 0;
       if (t.state === 'idle') { close(); return; }
-      v.innerHTML = `<div class="tbig-d ${fin ? 'fin' : ''}" data-bigd>${fin ? '00:00' : fmt(r)}</div>
+      fg.innerHTML = `<div class="tbig-d ${fin ? 'fin' : ''}" data-bigd>${fin ? '00:00' : fmt(r)}</div>
         <div class="tbig-ctl" ${v._ctl || fin ? '' : 'hidden'}>
+          <button class="btn big ghost-w" data-bg="theme">🎨 ${THEMES.find(x => x[0] === theme)[1]}</button>
           ${t.state === 'running' && !fin ? '<button class="btn big" data-bg="pause">Pause</button>' : ''}${t.state === 'paused' ? '<button class="btn big" data-bg="resume">Reprendre</button>' : ''}${fin ? '<button class="btn big" data-bg="ok">OK</button>' : ''}
           <button class="btn big ghost-w" data-bg="close">Réduire</button></div>`;
       v._sig = t.state + fin;
@@ -142,6 +159,7 @@
     const iv = setInterval(() => {
       const t = get(id), fin = t.state === 'running' && remaining(t) <= 0;
       if (v._sig !== t.state + fin) draw(); else { const d = v.querySelector('[data-bigd]'); if (d) d.textContent = fmt(remaining(t)); }
+      const bar = v.querySelector('.tbig-bar i'); if (bar && t.durationMs) bar.style.width = Math.min(100, (1 - remaining(t) / t.durationMs) * 100) + '%';
     }, 250);
     const close = () => { clearInterval(iv); v.remove(); try { wake && wake.release(); } catch (e) { /* */ } wake = null; };
     let hideT = null;
@@ -149,6 +167,7 @@
     v.addEventListener('click', e => {
       const b = e.target.closest('[data-bg]');
       if (!b) { showCtl(); return; }
+      if (b.dataset.bg === 'theme') { const i = THEMES.findIndex(x => x[0] === theme); setTheme(THEMES[(i + 1) % THEMES.length][0]); draw(); showCtl(); return; }
       ({ close, pause: () => T.pause(id), resume: () => T.resume(id), ok: () => { T.cancel(id); close(); } })[b.dataset.bg]();
       if (b.dataset.bg === 'pause' || b.dataset.bg === 'resume') showCtl();
     });
@@ -211,7 +230,7 @@
           localStorage.setItem(k, '1');
           beep(); navigator.vibrate && navigator.vibrate([300, 150, 300]);
           U.toast(id === 'free' ? '⏱ Minuteur libre terminé' : `⏱ « ${t.title || 'Tâche'} » : temps écoulé`);
-          if (P.LOCAL && P.local) P.local.alert({ title: '⏱ Minuteur terminé', body: id === 'free' ? 'Minuteur libre' : `« ${t.title || 'Tâche'} » — temps écoulé`, url: '?tab=timer' }, true);
+
         }
       }
     });

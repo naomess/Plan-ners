@@ -48,7 +48,7 @@
       <div class="field row"><label for="dated">Placer dans le planning</label><input type="checkbox" class="switch" id="dated" ${f.dated ? 'checked' : ''}></div>
       <div class="when" ${f.dated ? '' : 'hidden'}>
         <div class="field"><label>Date</label><input type="date" name="date" value="${f.date}"></div>
-        <p class="muted small kind-lock" hidden>Format fixé par la catégorie (modifiable dans ⚙︎ › Catégories).</p>
+        <p class="muted small kind-lock" hidden>Format proposé par la catégorie : tu peux le changer pour cette tâche.</p>
         <div class="seg kinds">${[['none', 'Sans heure'], ['allday', 'Journée entière'], ['timed', 'Horaire']].map(([k, l]) => `<button type="button" data-kind="${k}" class="${f.kind === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="k-dur" ${f.kind === 'timed' ? 'hidden' : ''}><label class="frow"><span>Définir une durée <small class="muted">(sans heure précise)</small></span><input type="checkbox" class="switch" id="durOn" ${item && +item.duration > 0 ? 'checked' : ''}></label>
           <div class="inline dur-box" ${item && +item.duration > 0 ? '' : 'hidden'}><input type="number" class="num" name="dur2" min="1" max="1440" inputmode="numeric" value="${(item && +item.duration) || 60}"><span>minutes</span>
@@ -81,6 +81,7 @@
       </div>
       <p class="muted small undated-hint" ${f.dated ? 'hidden' : ''}>Sans date, la tâche reste dans « À planifier » jusqu’à ce que tu la places.</p>
 
+      <div class="field"><label>À cocher</label><div class="seg small ckmode">${[['auto', 'Selon la catégorie'], ['always', 'Oui'], ['never', 'Non']].map(([v, l]) => `<button type="button" data-ckm="${v}" class="${((item && item.checkMode) || 'auto') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="marks">
         <button type="button" class="mark ${f.priority ? 'on' : ''}" data-mark="priority"><i class="prio"></i> Prioritaire</button>
         <button type="button" class="mark ${f.warn ? 'on' : ''}" data-mark="warn">⚠️ Attention</button>
@@ -110,6 +111,7 @@
       if (k) { if (k.disabled) return; f.kind = k.dataset.kind; form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k)); q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; q('.k-dur').hidden = f.kind === 'timed'; return; }
       const dz = e.target.closest('[data-dur]'); if (dz) { q('[name=dur2]').value = dz.dataset.dur; return; }
       const wd = e.target.closest('[data-wd]'); if (wd) { wd.classList.toggle('on'); return; }
+      const ck = e.target.closest('[data-ckm]'); if (ck) { form.querySelectorAll('[data-ckm]').forEach(b => b.classList.toggle('on', b === ck)); return; }
       const mk = e.target.closest('[data-mark]'); if (mk) { f[mk.dataset.mark] = !f[mk.dataset.mark]; mk.classList.toggle('on'); return; }
       const a = e.target.closest('[data-a]'); if (a) action(a.dataset.a);
     });
@@ -126,7 +128,7 @@
         form.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === forced));
         q('.k-allday').hidden = f.kind !== 'allday'; q('.k-timed').hidden = f.kind !== 'timed'; q('.k-dur').hidden = f.kind === 'timed';
       }
-      form.querySelectorAll('[data-kind]').forEach(b => { b.disabled = !!forced && b.dataset.kind !== forced; });
+      form.querySelectorAll('[data-kind]').forEach(b => { b.disabled = false; });
       q('.kind-lock').hidden = !forced;
       const cr = c.reminder && (c.reminder.time || c.reminder.offset != null) ? c.reminder : null;
       q('.cat-rem').hidden = !cr;
@@ -148,7 +150,7 @@
       const v = n => { const el = q(`[name=${n}]`); return el ? el.value : ''; };
       const out = {
         title: v('title').trim(), categoryId: f.categoryId, priority: f.priority, warn: f.warn,
-        notes: v('notes').trim() || null, productId: v('productId') || (f.productId && !products.length ? f.productId : null),
+        notes: v('notes').trim() || null, checkMode: (form.querySelector('[data-ckm].on') || {}).dataset ? form.querySelector('[data-ckm].on').dataset.ckm : 'auto', productId: v('productId') || (f.productId && !products.length ? f.productId : null),
       };
       if (!f.dated) return Object.assign(out, { date: null, endDate: null, kind: f.kind === 'timed' ? 'none' : f.kind, recurrence: null, reminder: null, duration: q('#durOn').checked ? Math.max(1, Math.round(+v('dur2') || 0)) : null });
       out.date = v('date') || today;
