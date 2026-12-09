@@ -620,3 +620,93 @@ input[type=color] { width: 40px; height: 36px; border: 0; padding: 0; background
 .rw-toggle b { flex: 1; font-size: 16px; } .rw-toggle span { font-size: 12px; font-weight: 800; color: #6b4fd8; background: #efeaff; padding: 2px 8px; border-radius: 99px; }
 .rw-toggle em { font-style: normal; color: var(--rose); font-size: 16px; }
 .rw-body { padding: 0 14px 12px; border-top: 1px solid var(--rose-soft); padding-top: 8px; }
+
+/* ===== v1.15 ===== */
+/* Ma semaine (Accueil) : plus lisible */
+.wlegend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.wlegend span { display: inline-flex; align-items: center; gap: 5px; }
+.wlegend i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.wlegend i.multi { background: conic-gradient(#ff4f8b, #f5b400, #2fb35a, #3d8bff, #7c5cff, #ff4f8b); }
+.weeknote { background: transparent; border: 0; padding: 0; background-image: none; display: flex; flex-direction: column; gap: 12px; }
+.weeknote .wday { background: #fffdfb; border: 1px solid var(--line); border-radius: 18px; padding: 10px 14px 10px; box-shadow: 0 2px 10px rgba(255, 79, 139, .06); }
+.weeknote .wday.is-today { border: 2px solid var(--rose-2); box-shadow: 0 4px 16px rgba(255, 79, 139, .14); }
+.weeknote .wday.is-past { background: #fbf7f9; opacity: .88; }
+.weeknote .wday.is-past .wd-h small { background: var(--muted); }
+.wd-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wd-h em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--rose-d); background: var(--rose-soft); padding: 2px 9px; border-radius: 99px; }
+.wchecks { display: flex; flex-direction: column; }
+.wckrow { border-bottom: 1px dashed #f6e3eb; }
+.wckrow:last-child { border-bottom: 0; }
+.wckrow .check { --c: inherit; border-color: var(--c); }
+.wckrow .check.on { background: var(--c); }
+.wckrow input { font-weight: 600; }
+.wckrow[data-kind="rev"] input, .wckrow[data-kind="biz"] input { font-weight: 700; }
+.wcol-btn { width: 26px; height: 26px; display: grid; place-items: center; flex-shrink: 0; }
+.wcol-btn i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--c); }
+.wckrow[data-kind="rev"] .wcol-btn i, .wckrow[data-kind="biz"] .wcol-btn i { opacity: .35; }
+.wadd { margin-top: 2px; }
+
+/* Ma semaine révision / business */
+.rw-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rw-h small { display: inline-flex; gap: 6px; }
+.rw-h i { font-style: normal; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 99px; }
+.rw-h .rw-hours { color: #6b4fd8; background: #efeaff; }
+.rw-h .rw-count { color: var(--rose-d); background: var(--rose-soft); }
+.rw-day.past { opacity: .7; }
+.rw-it .check { --c: inherit; border-color: var(--c); } .rw-it .check.on { background: var(--c); }
+.rw-it .rw-txt { flex: 1; font-weight: 500; color: #1d1016; line-height: 1.35; }
+.rw-sub { color: #ff1493; font-weight: 900; text-shadow: 0 0 10px rgba(255, 20, 147, .25); }
+.rw-det { color: #1d1016; }
+.rw-it.done .rw-txt { text-decoration: line-through; opacity: .5; }
+.rw-it.done span { text-decoration: none; opacity: 1; }
+.i.vio, .rep-t i.vio { font-style: normal; color: #6b4fd8; font-weight: 800; }
+.rep-sec { margin-top: 18px; }
+.rep-f label { min-width: 0; } .rep-f input { width: 100%; min-width: 0; }
+.repn .rep-f { grid-template-columns: 1fr; }
+
+/* Pourcentage : jours */
+.pdays { justify-content: space-between; margin: 6px 0 4px; }
+
+/* Business : périodes */
+.bperiod { display: flex; width: 100%; margin-bottom: 8px; } .bperiod button { flex: 1; padding: 7px 4px; font-size: 13px; }
+.bnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.bnav b { font-size: 15px; text-align: center; flex: 1; } .bnav .icon-btn { font-size: 26px; color: var(--rose); width: 36px; height: 36px; }
+.bnav span { width: 36px; }
+.ktot { text-align: center; margin: 8px 0 0; }
+
+/* Notes : dossiers et plein écran */
+.qtop { display: flex; gap: 8px; } .qtop .btn { flex: 1; }
+.qfolders { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+@media (min-width: 700px) { .qfolders { grid-template-columns: repeat(3, 1fr); } }
+.qfolder { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 16px; background: var(--rose-xs); border: 1.5px solid var(--line); text-align: left; }
+.qfolder.revision { background: #f4efff; border-color: #ddd0ff; }
+.qfolder span { font-size: 26px; } .qfolder b { font-size: 15px; } .qfolder small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.qcard { position: relative; cursor: pointer; }
+.qzoom { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 10px; background: rgba(255, 255, 255, .8); color: var(--ink-2); font-size: 16px; display: grid; place-items: center; }
+.qtext-wrap { position: relative; }
+.qtext-wrap textarea { width: 100%; resize: none; overflow: hidden; }
+.mini-btn { font-size: 12px; font-weight: 800; color: var(--rose-d); background: var(--rose-soft); padding: 4px 10px; border-radius: 99px; }
+.qfull { position: absolute; right: 8px; bottom: 10px; }
+.lbl-row { display: flex !important; align-items: center; justify-content: space-between; }
+textarea.notes-grow { resize: none; overflow: hidden; }
+.fulltext { position: fixed; inset: 0; background: #fff; display: flex; flex-direction: column; opacity: 0; transition: opacity .18s;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.fulltext.open { opacity: 1; }
+.fulltext header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.fulltext header b { flex: 1; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fulltext header .btn { height: 38px; padding: 0 16px; }
+.fulltext textarea { flex: 1; border: 0 !important; box-shadow: none !important; resize: none; padding: 18px 20px; font-size: 18px; line-height: 1.6; outline: none; }
+.fulltext .ft-read { flex: 1; overflow: auto; padding: 18px 20px; font-size: 18px; line-height: 1.6; white-space: pre-wrap; }
+.rw-toggle .rw-hours { color: #6b4fd8; background: #efeaff; font-style: normal; font-weight: 800; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+/* v1.15 : cases de « Ma semaine » sur plusieurs lignes si le texte est long */
+.wckrow { align-items: flex-start; }
+.wckrow .check, .wckrow .wcol-btn, .wckrow .wdel { margin-top: 5px; }
+.wckrow textarea { flex: 1; min-width: 0; border: 0 !important; box-shadow: none !important; background: transparent; min-height: 30px; padding: 6px 2px; font-size: 16px; line-height: 1.35; font-weight: 600; resize: none; overflow: hidden; }
+.wckrow[data-kind="rev"] textarea, .wckrow[data-kind="biz"] textarea { font-weight: 700; }
+.wckrow.done textarea { text-decoration: line-through; opacity: .5; }
+
+/* v1.15 : chiffres du jour dans l'en-tête de « Ma semaine révision / business » */
+.rw-toggle .rw-today { display: inline-flex; align-items: center; gap: 5px; }
+.rw-toggle .rw-today small { font-size: 11px; font-weight: 800; color: var(--muted); }
+.rw-toggle .rw-count { color: var(--rose-d); background: var(--rose-soft); font-style: normal; font-weight: 800; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.rw-toggle span.rw-today { background: none; padding: 0; }

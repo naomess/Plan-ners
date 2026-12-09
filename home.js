@@ -46,7 +46,7 @@
     if (!v) return;
     if (st.view === 'day') renderDay(v);
     else if (st.view === 'week') renderWeek(v);
-    else if (st.view === 'notes') { v.className = 'homeview notes'; v.innerHTML = `<h2 class="notes-h">Ma semaine</h2>${P.weeknote.html()}`; v.querySelectorAll('[data-wday]').forEach(P.weeknote.grow); }
+    else if (st.view === 'notes') { v.className = 'homeview notes'; v.innerHTML = `<h2 class="notes-h">Ma semaine</h2>${P.weeknote.html()}`; v.querySelectorAll('[data-wday]').forEach(P.weeknote.grow); requestAnimationFrame(() => v.querySelectorAll('[data-nct]').forEach(P.weeknote.growC)); }
     else if (st.view === 'month') renderMonth(v);
     else renderYear(v);
   }
@@ -397,7 +397,9 @@
 
   /* ---------- Centre de notifications (notifications déjà reçues) ---------- */
   P.notifs = {
-    get items() { return S.list('notifs').sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)); },
+    // de minuit à minuit : seules les notifications reçues aujourd'hui sont gardées
+    get items() { const t = C.parisToday(); return S.list('notifs').filter(n => C.parisToday(n.createdAt || 0) === t).sort((x, y) => (/report=/.test(y.url || '') ? 1 : 0) - (/report=/.test(x.url || '') ? 1 : 0) || (y.createdAt || 0) - (x.createdAt || 0)); },
+    purgeOld() { const t = C.parisToday(); S.list('notifs').forEach(n => { if (C.parisToday(n.createdAt || 0) < t) S.remove('notifs', n.id); }); },
     set items(v) { /* compatibilité */ },
     idFor: key => 'n-' + String(key).replace(/[^a-zA-Z0-9_|:.-]/g, '_').slice(0, 300),
     exists(key) { const r = S.data.notifs[this.idFor(key)]; return !!r; },
@@ -408,7 +410,7 @@
     isDone(n) {
       if (n.done) return true;
       if (n.itemId) { const inst = PL.findInstance(n.itemId, n.origDate || null); if (!inst) return true; if (inst.done) return true; }
-      if (n.url && /[?&]report=/.test(n.url)) { const day = n.url.split('report=')[1]; const dec = (S.data.reports[day] && S.data.reports[day].decisions) || {}; if (!PL.openTasks(day).some(i => !dec[i.key])) return true; }
+      if (n.url && /[?&]report=/.test(n.url)) { const day = n.url.split('report=')[1]; if (!PL.reportPendingCount(day)) return true; }
       return false;
     },
     pending() { return this.items.filter(n => !this.isDone(n) && !/^⏱/.test(n.title || '')); },
@@ -437,7 +439,7 @@
         const done = P.notifs.isDone(n);
         return `<div class="notif ${done ? 'ndone' : 'unread'}"><button class="check ${done ? 'on' : ''}" data-ndone="${n.id}" aria-label="Cocher"></button>
           <button class="n-txt" data-url="${esc(n.url || '')}"><b>${esc(n.title)}</b><span>${esc(n.body || '')}</span><small>${new Date(n.createdAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' })}</small></button></div>`;
-      }).join('')}</div><button class="btn ghost block" data-nclear>Effacer les notifications cochées</button>` : '<p class="muted">Aucune notification reçue pour l’instant.</p>';
+      }).join('')}</div><button class="btn ghost block" data-nclear>Effacer les notifications cochées</button>` : '<p class="muted">Aucune notification aujourd’hui. Elles s’effacent toutes à minuit.</p>';
     };
     draw();
     const off = S.on(draw); const c0 = s.close; s.close = () => { off(); c0(); };
@@ -469,18 +471,39 @@
       const r = S.data.reports[day], dec = (r && r.decisions) || {};
       const open = PL.openTasks(day);
       const pending = open.filter(i => !dec[i.key]);
+      const checks = PL.openNoteChecks(day);
       const handled = Object.keys(dec).length;
+      const fmtH = P.progress.fmtH;
       s.el.innerHTML = `<p class="muted small">Non cochées le ${U.fmtLong(day).toLowerCase()}. Rien n’est déplacé sans ta confirmation.</p>
-        ${pending.length ? pending.map(i => `<div class="rep card" data-k="${esc(i.key)}" style="--c:${U.catColor(i.categoryId)}">
+        ${pending.map(i => `<div class="rep card" data-k="${esc(i.key)}" style="--c:${U.catColor(i.categoryId)}">
           <div class="rep-t"><span class="bar"></span><b>${esc(i.title)}</b><small>${i.kind === 'timed' ? `${i.start}–${i.end}` : i.kind === 'allday' ? 'Journée entière' : 'Sans heure'}</small></div>
           <div class="rep-f"><label>Nouveau jour<input type="date" value="${next}" data-d></label>
           ${i.kind === 'timed' ? `<label>Début<input type="time" value="${i.start}" data-s></label><label>Fin<input type="time" value="${i.end}" data-e></label>` : ''}</div>
           <div class="rep-a"><button class="btn primary" data-ok>Reporter</button><button class="btn soft" data-no>Ne pas reporter</button></div>
-        </div>`).join('') : `<p class="done-msg">✔︎ Tout est traité${handled ? ` (${handled} décision${handled > 1 ? 's' : ''})` : ''}.</p>`}`;
+        </div>`).join('')}
+        ${checks.length ? `<h4 class="section rep-sec">📝 Cases de « Ma semaine »</h4>${checks.map(c => { const k = P.weeknote.kindOf(c.t), sp = k === 'rev' ? P.weeknote.splitSubject(c.t) : null, m = P.weeknote.minutesOf(c.t);
+          return `<div class="rep card repn" data-wn="${c.id}" style="--c:${P.weeknote.colorOf(c)}">
+          <div class="rep-t"><span class="bar"></span><b>${sp && sp.subject ? `<span class="rw-sub">${esc(sp.subject)}</span> ${esc(sp.details)}` : esc(P.weeknote.cleanText(c.t))}</b><small>${k === 'rev' ? 'Révision' : k === 'biz' ? 'Business' : 'Case à cocher'}${m ? ' · <i class="vio">' + fmtH(m) + '</i>' : ''}</small></div>
+          <div class="rep-f"><label>Nouveau jour<input type="date" value="${next}" data-d></label></div>
+          <div class="rep-a"><button class="btn primary" data-ok>Reporter</button><button class="btn soft" data-no>Ne pas reporter</button></div>
+        </div>`; }).join('')}` : ''}
+        ${!pending.length && !checks.length ? `<p class="done-msg">✔︎ Tout est traité${handled ? ` (${handled} décision${handled > 1 ? 's' : ''})` : ''}.</p>` : ''}`;
     };
     draw();
     const off = S.on(draw); const c0 = s.close; s.close = () => { off(); c0(); };
     s.el.addEventListener('click', e => {
+      const wn = e.target.closest('[data-wn]');
+      if (wn) {
+        const id = wn.dataset.wn;
+        if (e.target.closest('[data-ok]')) {
+          const nd = wn.querySelector('[data-d]').value || next;
+          if (nd === day) { PL.reportDecision(day, 'wn:' + id, 'refused'); return; }
+          P.weeknote.moveCheck(day, id, nd);
+          PL.reportDecision(day, 'wn:' + id, 'moved');
+          U.toast('Case reportée au ' + U.fmtShort(nd));
+        } else if (e.target.closest('[data-no]')) PL.reportDecision(day, 'wn:' + id, 'refused');
+        return;
+      }
       const card = e.target.closest('[data-k]'); if (!card) return;
       const inst = PL.openTasks(day).find(i => i.key === card.dataset.k); if (!inst) return;
       if (e.target.closest('[data-ok]')) {

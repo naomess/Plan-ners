@@ -87,7 +87,7 @@
         <button type="button" class="mark ${f.warn ? 'on' : ''}" data-mark="warn">⚠️ Attention</button>
       </div>
       ${products.length ? `<div class="field"><label>Produit lié (Business)</label><select name="productId"><option value="">Aucun</option>${products.map(p => `<option value="${p.id}" ${p.id === f.productId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="field"><label>Notes</label><textarea name="notes" rows="2" placeholder="Facultatif">${esc(f.notes)}</textarea></div>
+      <div class="field"><label class="lbl-row">Notes<button type="button" class="mini-btn" data-notefull>⤢ Agrandir</button></label><textarea name="notes" class="notes-grow" rows="2" placeholder="Facultatif">${esc(f.notes)}</textarea></div>
 
       <div class="form-actions">
         <button class="btn primary block" type="submit">${isNew ? 'Ajouter' : 'Enregistrer'}</button>
@@ -101,9 +101,11 @@
     const form = s.el.querySelector('form');
     const q = sel => form.querySelector(sel);
     if (isNew) setTimeout(() => q('[name=title]').focus(), 300);
+    U.autoGrow(q('[name=notes]'), 46);
 
     // Interactions
     form.addEventListener('click', e => {
+      if (e.target.closest('[data-notefull]')) { e.preventDefault(); U.fullText(q('[name=notes]'), (q('[name=title]').value || 'Tâche') + ' — notes'); return; }
       const cat = e.target.closest('[data-cat]');
       if (cat) { f.categoryId = cat.dataset.cat; form.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b === cat)); applyCat(true); return; }
       if (e.target.closest('[data-morecats]')) { form.querySelectorAll('[data-cat]').forEach(b => { b.hidden = false; }); e.target.closest('[data-morecats]').hidden = true; return; }

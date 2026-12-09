@@ -36,25 +36,28 @@
     },
     check() {
       const now = Date.now(), done = sent();
-      // rappels (jusqu'à 6 h de retard si l'app était fermée)
       if (!L.ready) return; // on attend d'avoir reçu la liste commune des notifications
+      // à minuit, les notifications de la veille disparaissent
+      P.notifs.purgeOld();
+      const today = C.parisToday(now), midnight = C.parisToMs(today, '00:00');
+      // 1) report en premier : tâches et cases non faites hier
+      const y = C.addDays(today, -1), key = 'report|' + y;
+      if (!done[key] && !P.notifs.exists(key)) {
+        mark(key);
+        const nb = P.planner.reportPendingCount(y);
+        if (nb) {
+          const one = nb === 1 && (C.openCheckable(S.data, y)[0] || null);
+          L.alert({ title: '🌙 Tâches à reporter', body: one ? `« ${one.title} » n’a pas été cochée hier.` : nb === 1 ? '1 case n’a pas été cochée hier.' : `${nb} tâches et cases n’ont pas été cochées hier.`, url: '?report=' + y }, false, key);
+          setTimeout(() => { if (!document.querySelector('.sheet-wrap')) P.app.handleUrl('?report=' + y); }, 800);
+        }
+      }
+      // 2) rappels (jusqu'à 6 h de retard si l'app était fermée, mais jamais ceux d'avant minuit)
       for (const r of C.dueReminders(S.data, now, 6 * 3600e3)) {
+        if (r.fireMs < midnight) { mark(r.key); continue; }
         if (done[r.key] || P.notifs.exists(r.key)) { mark(r.key); continue; }
         mark(r.key);
         const i = r.inst;
         L.alert({ title: `🔔 ${i.title}`, body: `${U.fmtLong(i.date)}${i.kind === 'timed' ? ' à ' + i.start : ''}`, url: `?item=${encodeURIComponent(i.item.id)}&date=${i.origDate}`, itemId: i.item.id, origDate: i.origDate }, false, r.key);
-      }
-      // report : tâches cochables non faites hier (proposé à minuit ou à la première ouverture)
-      const y = C.addDays(C.parisToday(now), -1), key = 'report|' + y;
-      if (!done[key] && !P.notifs.exists(key)) {
-        mark(key);
-        const open = C.openCheckable(S.data, y);
-        const dec = (S.data.reports[y] && S.data.reports[y].decisions) || {};
-        const pending = open.filter(i => !dec[i.key]);
-        if (pending.length) {
-          L.alert({ title: '🌙 Tâches à reporter', body: pending.length === 1 ? `« ${pending[0].title} » n’a pas été cochée hier.` : `${pending.length} tâches n’ont pas été cochées hier.`, url: '?report=' + y }, false, key);
-          setTimeout(() => { if (!document.querySelector('.sheet-wrap')) P.app.handleUrl('?report=' + y); }, 800);
-        }
       }
     },
     ready: false,

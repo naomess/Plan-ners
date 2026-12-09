@@ -66,6 +66,12 @@
       return { top, timed };
     },
     jewishVisible() { return this.isVisible('jewish'); },
+    bizCatId() {
+      const c0 = S.get('categories', 'cat-business'); if (c0) return c0.id;
+      const n = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      const c = S.list('categories').find(c1 => /business/.test(n(c1.name)));
+      return c ? c.id : 'cat-business';
+    },
     revCatId() {
       const c0 = S.get('categories', 'cat-revisions'); if (c0) return c0.id;
       const n = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -209,6 +215,16 @@
     /* ---------- Report de minuit ---------- */
     openTasks(day) {
       return C.openCheckable(S.data, day);
+    },
+    // cases de « Ma semaine » non cochées et pas encore traitées dans le report
+    openNoteChecks(day) {
+      if (!P.weeknote) return [];
+      const dec = (S.data.reports[day] && S.data.reports[day].decisions) || {};
+      return P.weeknote.openChecks(day).filter(c => !dec['wn:' + c.id]);
+    },
+    reportPendingCount(day) {
+      const dec = (S.data.reports[day] && S.data.reports[day].decisions) || {};
+      return this.openTasks(day).filter(i => !dec[i.key]).length + this.openNoteChecks(day).length;
     },
     reportDecision(day, key, decision) {
       const r = S.data.reports[day];

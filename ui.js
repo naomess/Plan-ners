@@ -154,5 +154,21 @@
   function catName(id) { const c = P.store.data.categories[id]; return c && !c.deleted ? c.name : 'Sans catégorie'; }
   function categories() { return P.store.list('categories').sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); }
 
-  P.ui = Object.assign(P.ui || {}, { nextZ, pickColor, remText, remEditor, remBind, remRead, esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
+  /* ---------- Plein écran pour écrire / lire une note ---------- */
+  // ouvre le texte d'un champ en plein écran (rien de l'appli derrière) ; ce qu'on y écrit revient dans le champ
+  function fullText(field, title) {
+    const ov = document.createElement('div');
+    ov.className = 'fulltext'; ov.style.zIndex = nextZ();
+    ov.innerHTML = `<header><b>${esc(title || 'Note')}</b><button class="btn primary" data-ftok>Fermer</button></header><textarea placeholder="Écris ici…"></textarea>`;
+    const ta = ov.querySelector('textarea'); ta.value = field.value;
+    document.body.appendChild(ov);
+    requestAnimationFrame(() => ov.classList.add('open'));
+    const close = () => { field.value = ta.value; field.dispatchEvent(new Event('input', { bubbles: true })); ov.classList.remove('open'); setTimeout(() => ov.remove(), 200); };
+    ov.querySelector('[data-ftok]').onclick = close;
+    ta.addEventListener('input', () => { field.value = ta.value; });
+    return { close };
+  }
+  // un champ texte qui grandit tout seul avec son contenu
+  function autoGrow(t, min = 60) { if (!t) return () => {}; const g = () => { t.style.height = 'auto'; t.style.height = Math.max(min, t.scrollHeight + 2) + 'px'; }; t.addEventListener('input', g); requestAnimationFrame(g); setTimeout(g, 320); return g; }
+  P.ui = Object.assign(P.ui || {}, { fullText, autoGrow, nextZ, pickColor, remText, remEditor, remBind, remRead, esc, $, $$, sheet, closeAll, choice, confirmBox, toast, MONTHS, MSHORT, DAYS, cap, fmtLong, fmtShort, euro, hhmm, catColor, catName, categories });
 })();

@@ -295,23 +295,6 @@
   }
   function grow(t) { t.style.height = 'auto'; t.style.height = Math.max(46, t.scrollHeight) + 'px'; }
 
-  /* ---------------- Cases de révision de « Ma semaine » ---------------- */
-  function revWeekHTML() {
-    if (!P.weeknote) return '';
-    const today = C.parisToday();
-    let rows = '', n = 0, nd = 0;
-    for (let k = 0; k < 7; k++) {
-      const d = C.addDays(today, k), its = P.weeknote.revItems(d);
-      if (!its.length) continue;
-      n += its.length; nd += its.filter(c => c.done).length;
-      rows += `<div class="rw-day"><div class="rw-h">${k === 0 ? 'Aujourd’hui' : U.fmtLong(d)}</div>${its.map(c => `<div class="rw-it ${c.done ? 'done' : ''}">
-        <button class="check sm ${c.done ? 'on' : ''}" data-rwck="${d}|${c.id}" aria-label="Cocher"></button><span>${esc(P.weeknote.cleanText(c.t))}</span>${c.minutes ? `<em>${P.progress.fmtH(c.minutes)}</em>` : ''}</div>`).join('')}</div>`;
-    }
-    return `<section class="card rweek ${st.open ? 'open' : ''}">
-      <button class="rw-toggle" data-rwtoggle><b>📝 Ma semaine révision</b><span>${n ? `${nd}/${n}` : ''}</span><em>${st.open ? '▴' : '▾'}</em></button>
-      ${st.open ? `<div class="rw-body">${rows || '<p class="muted small">Dans l’Accueil › 📝, écris une case avec une matière, par ex. « Histoire finir texte + PowerPoint (30 min) » : elle apparaîtra ici.</p>'}</div>` : ''}</section>`;
-  }
-
   /* ---------------- Rendu ---------------- */
   function render(el) {
     root = el || root;
@@ -322,7 +305,7 @@
     const y = root.scrollTop;
     root.innerHTML = `<header class="topbar plain"><div class="brand">Révisions</div><div class="top-actions"><button class="pill ghost" data-r="qnotes">🗒 Notes</button><button class="pill" data-r="add">＋ Ajouter</button></div></header>
       ${P.progress ? P.progress.card() : ''}
-      ${revWeekHTML()}
+      ${P.weeknote ? P.weeknote.sectionHTML('rev') : ''}
       ${planHTML()}
       <h4 class="section rfold-h">📁 Dossiers</h4>
       <section class="rlower">${foldersHTML()}</section>`;
@@ -333,8 +316,7 @@
     el.addEventListener('click', e => {
       const ck = e.target.closest('[data-rcheck]');
       if (ck) { e.stopPropagation(); const inst = P.home.findVisible(ck.dataset.rcheck); if (inst) PL.toggleDone(inst); return; }
-      if (e.target.closest('[data-rwtoggle]')) { st.open = !st.open; render(); return; }
-      const rw = e.target.closest('[data-rwck]'); if (rw) { const [d, id] = rw.dataset.rwck.split('|'); P.weeknote.toggleCheck(d, id); render(); return; }
+      if (P.weeknote && P.weeknote.sectionClick(e, () => render())) return;
       const co = e.target.closest('[data-course]'); if (co) { const [cid, cd] = co.dataset.course.split('|'); TT().courseSheet(cid, cd); return; }
       if (e.target.closest('[data-ttopen]')) { TT().manageSheet(); return; }
       if (e.target.closest('[data-wstart]')) { PL.pickWeekStart(); return; }
