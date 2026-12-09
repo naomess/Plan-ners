@@ -721,3 +721,12 @@ textarea.notes-grow { resize: none; overflow: hidden; }
 .catpick button.on { border-color: var(--rose); background: var(--rose-soft); }
 .catpick i { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
 .catpick i.none { border: 2px dashed #c9b3bf; }
+
+/* v1.15.3 : report — raccourcis de jour + À planifier */
+.rep-days { display: flex; gap: 6px; margin: 8px 0 6px; flex-wrap: wrap; }
+.rep-days button { flex: 1 1 0; min-width: 0; font-size: 13px; font-weight: 800; padding: 8px 6px; border-radius: 12px; background: var(--rose-xs); border: 1.5px solid var(--line); color: var(--ink-2); }
+.rep-days button.on { background: var(--rose); border-color: var(--rose); color: #fff; }
+.rep-other { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.rep-other input { flex: 0 1 60%; min-width: 0; }
+.rep-a { display: flex; flex-wrap: wrap; gap: 6px; }
+.rep-a .btn { flex: 1 1 auto; }

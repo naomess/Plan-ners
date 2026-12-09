@@ -231,6 +231,15 @@
       const decisions = Object.assign({}, (r && r.decisions) || {}, { [key]: decision });
       S.put('reports', { id: day, decisions });
     },
+    // report vers « À planifier » : une tâche simple est retirée du planning ;
+    // pour une tâche qui se répète, seule cette fois-ci devient une tâche à planifier
+    reportUnsched(inst) {
+      const it = inst.item;
+      if (!it.recurrence) { this.unschedule(it); return; }
+      const dur = this.duration(inst);
+      S.put('items', { id: C.uid(), title: inst.title, categoryId: inst.categoryId, kind: 'none', date: null, duration: dur || null,
+        notes: inst.notes || it.notes || null, priority: !!inst.priority, warn: !!inst.warn, checkMode: it.checkMode || 'auto', productId: it.productId || null });
+    },
     applyReport(inst, newDate, start, end) {
       const f = { date: newDate };
       if (inst.kind === 'timed') { f.start = start; f.end = end; }

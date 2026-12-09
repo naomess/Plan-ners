@@ -217,6 +217,15 @@
 
   /* ---------- Report : cases non cochées d'un jour ---------- */
   const openChecks = d => checksOf(d).filter(c => c.t && c.t.trim() && !c.done);
+  // une case de « Ma semaine » devient une tâche dans « À planifier » (avec sa durée et sa catégorie)
+  function checkToUnsched(from, id) {
+    const c = checksOf(from).find(x => x.id === id); if (!c) return false;
+    const m = minutesOf(c.t), title = (cleanText(c.t) || c.t).trim().slice(0, 120);
+    S.put('items', { id: C.uid(), title, categoryId: catOf(c) || PL.revCatId(), kind: 'none', date: null, duration: m || null, checkMode: 'auto' });
+    setChecks(from, chk => chk.filter(x => x.id !== id));
+    S.emit('notes');
+    return true;
+  }
   function moveCheck(from, id, to) {
     const c = checksOf(from).find(x => x.id === id); if (!c) return false;
     setChecks(from, chk => chk.filter(x => x.id !== id));
@@ -225,5 +234,5 @@
     return true;
   }
 
-  P.weeknote = { catOf, sortMode, html, bind, grow, growC, days, revItems, itemsOf, minutesOf, hasSubject, kindOf, splitSubject, toggleCheck, cleanText, sectionHTML, sectionClick, openChecks, moveCheck, colorOf };
+  P.weeknote = { catOf, sortMode, html, bind, grow, growC, days, revItems, itemsOf, minutesOf, hasSubject, kindOf, splitSubject, toggleCheck, cleanText, sectionHTML, sectionClick, openChecks, moveCheck, checkToUnsched, colorOf };
 })();

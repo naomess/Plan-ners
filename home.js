@@ -466,6 +466,11 @@
   /* ---------- Report de minuit ---------- */
   function openReport(day) {
     const next = C.addDays(day, 1);
+    // raccourcis de jour : aujourd'hui, demain, après-demain, ou n'importe quel jour avec le calendrier
+    const quick = [[next, 'Aujourd’hui'], [C.addDays(next, 1), 'Demain'], [C.addDays(next, 2), 'Après-demain']];
+    const dayPick = () => `<div class="rep-days">${quick.map(([d, l], i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-qd="${d}">${l}</button>`).join('')}</div>
+      <label class="rep-other">Ou un autre jour<input type="date" value="${next}" min="${next}" data-d></label>`;
+    const actions = `<div class="rep-a"><button class="btn primary" data-ok>Reporter</button><button class="btn soft" data-un>📥 À planifier</button><button class="btn soft" data-no>Ne pas reporter</button></div>`;
     const s = U.sheet('', { title: 'Tâches à reporter' });
     const draw = () => {
       const r = S.data.reports[day], dec = (r && r.decisions) || {};
@@ -477,21 +482,28 @@
       s.el.innerHTML = `<p class="muted small">Non cochées le ${U.fmtLong(day).toLowerCase()}. Rien n’est déplacé sans ta confirmation.</p>
         ${pending.map(i => `<div class="rep card" data-k="${esc(i.key)}" style="--c:${U.catColor(i.categoryId)}">
           <div class="rep-t"><span class="bar"></span><b>${esc(i.title)}</b><small>${i.kind === 'timed' ? `${i.start}–${i.end}` : i.kind === 'allday' ? 'Journée entière' : 'Sans heure'}</small></div>
-          <div class="rep-f"><label>Nouveau jour<input type="date" value="${next}" data-d></label>
-          ${i.kind === 'timed' ? `<label>Début<input type="time" value="${i.start}" data-s></label><label>Fin<input type="time" value="${i.end}" data-e></label>` : ''}</div>
-          <div class="rep-a"><button class="btn primary" data-ok>Reporter</button><button class="btn soft" data-no>Ne pas reporter</button></div>
+          ${dayPick()}
+          ${i.kind === 'timed' ? `<div class="rep-f"><label>Début<input type="time" value="${i.start}" data-s></label><label>Fin<input type="time" value="${i.end}" data-e></label></div>` : ''}
+          ${actions}
         </div>`).join('')}
         ${checks.length ? `<h4 class="section rep-sec">📝 Cases de « Ma semaine »</h4>${checks.map(c => { const k = P.weeknote.kindOf(c.t), sp = k === 'rev' ? P.weeknote.splitSubject(c.t) : null, m = P.weeknote.minutesOf(c.t);
           return `<div class="rep card repn" data-wn="${c.id}" style="--c:${P.weeknote.colorOf(c)}">
           <div class="rep-t"><span class="bar"></span><b>${sp && sp.subject ? `<span class="rw-sub">${esc(sp.subject)}</span> ${esc(sp.details)}` : esc(P.weeknote.cleanText(c.t))}</b><small>${k === 'rev' ? 'Révision' : k === 'biz' ? 'Business' : 'Case à cocher'}${m ? ' · <i class="vio">' + fmtH(m) + '</i>' : ''}</small></div>
-          <div class="rep-f"><label>Nouveau jour<input type="date" value="${next}" data-d></label></div>
-          <div class="rep-a"><button class="btn primary" data-ok>Reporter</button><button class="btn soft" data-no>Ne pas reporter</button></div>
+          ${dayPick()}
+          ${actions}
         </div>`; }).join('')}` : ''}
         ${!pending.length && !checks.length ? `<p class="done-msg">✔︎ Tout est traité${handled ? ` (${handled} décision${handled > 1 ? 's' : ''})` : ''}.</p>` : ''}`;
     };
     draw();
     const off = S.on(draw); const c0 = s.close; s.close = () => { off(); c0(); };
+    // le calendrier et les raccourcis restent d'accord
+    s.el.addEventListener('change', e => {
+      const di = e.target.closest('[data-d]'); if (!di) return;
+      di.closest('.rep').querySelectorAll('[data-qd]').forEach(b => b.classList.toggle('on', b.dataset.qd === di.value));
+    });
     s.el.addEventListener('click', e => {
+      const qd = e.target.closest('[data-qd]');
+      if (qd) { const card = qd.closest('.rep'); card.querySelector('[data-d]').value = qd.dataset.qd; card.querySelectorAll('[data-qd]').forEach(b => b.classList.toggle('on', b === qd)); return; }
       const wn = e.target.closest('[data-wn]');
       if (wn) {
         const id = wn.dataset.wn;
@@ -501,6 +513,10 @@
           P.weeknote.moveCheck(day, id, nd);
           PL.reportDecision(day, 'wn:' + id, 'moved');
           U.toast('Case reportée au ' + U.fmtShort(nd));
+        } else if (e.target.closest('[data-un]')) {
+          P.weeknote.checkToUnsched(day, id);
+          PL.reportDecision(day, 'wn:' + id, 'unsched');
+          U.toast('Mise dans « À planifier »');
         } else if (e.target.closest('[data-no]')) PL.reportDecision(day, 'wn:' + id, 'refused');
         return;
       }
@@ -512,6 +528,10 @@
         PL.applyReport(inst, nd, ns && ns.value, ne && ne.value);
         PL.reportDecision(day, inst.key, 'moved');
         U.toast('Tâche reportée au ' + U.fmtShort(nd));
+      } else if (e.target.closest('[data-un]')) {
+        PL.reportUnsched(inst);
+        PL.reportDecision(day, inst.key, 'unsched');
+        U.toast('Mise dans « À planifier »');
       } else if (e.target.closest('[data-no]')) PL.reportDecision(day, inst.key, 'refused');
     });
   }
