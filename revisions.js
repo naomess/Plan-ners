@@ -24,27 +24,43 @@
   }
 
   /* ---------------- Planning ---------------- */
+  // Place les blocs côte à côte seulement quand ils se chevauchent vraiment :
+  // cours à gauche, révisions / tâches à droite, Perm tout à droite.
+  // Un cours qui ne touche rien garde toute la largeur.
   function layout(timed) {
-    const ev = timed.map(i => { const s = C.toMin(i.start); let e = C.toMin(i.end || i.start); if (e <= s) e = s + 15; return { i, s, e, perm: !!i.perm }; })
-      .sort((a, b) => a.s - b.s || (a.perm ? 1 : 0) - (b.perm ? 1 : 0));
+    const ev = timed.map(i => { const s = C.toMin(i.start); let e = C.toMin(i.end || i.start); if (e <= s) e = s + 10; return { i, s, e, perm: !!i.perm }; })
+      .sort((a, b) => a.s - b.s);
+    const rank = x => x.i.isCourse ? (x.perm ? 2 : 0) : 1;
     let cluster = [], clusters = [], maxE = -1;
     for (const x of ev) { if (x.s >= maxE && cluster.length) { clusters.push(cluster); cluster = []; } cluster.push(x); maxE = Math.max(maxE, x.e); }
     if (cluster.length) clusters.push(cluster);
+    const hit = (x, y) => x.s < y.e && y.s < x.e;
     for (const cl of clusters) {
-      const cols = []; // chaque colonne = liste d'intervalles ; cours normaux d'abord, Perm ensuite (donc à droite)
-      for (const x of cl.filter(y => !y.perm).concat(cl.filter(y => y.perm))) {
-        let c = cols.findIndex(col => col.every(([a, b]) => b <= x.s || a >= x.e));
+      const cols = [];
+      for (const x of cl.slice().sort((a, b) => rank(a) - rank(b) || a.s - b.s)) {
+        let c = cols.findIndex(col => col.every(y => !hit(x, y)));
         if (c < 0) { c = cols.length; cols.push([]); }
-        cols[c].push([x.s, x.e]); x.col = c;
+        cols[c].push(x); x.col = c;
       }
-      cl.forEach(x => { x.ncol = cols.length; });
+      // nombre de colonnes propre à chaque bloc : seulement ceux qui le touchent
+      for (const x of cl) {
+        const near = cl.filter(y => y === x || hit(x, y));
+        x.ncol = Math.max(...near.map(y => y.col)) + 1;
+        if (x.col >= x.ncol) x.ncol = x.col + 1;
+      }
+      // un bloc seul à gauche d'un voisin plus étroit ne doit pas le recouvrir
+      for (const x of cl) {
+        const near = cl.filter(y => y !== x && hit(x, y));
+        const maxN = near.length ? Math.max(x.ncol, ...near.map(y => y.ncol)) : x.ncol;
+        x.ncol = maxN;
+      }
     }
     return ev;
   }
   const TT = () => P.timetable;
   function courseBlock(c, x, a, ppm) {
-    const top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
-    return `<div class="blk course ${c.perm ? 'perm' : ''} ${c.label ? 'has-eval' : ''} ${hg < 34 ? 'tiny' : ''}" data-course="${c.id}|${c.date}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px)">
+    const top = (x.s - a * 60) * ppm, hg = Math.max(11, (x.e - x.s) * ppm - 2);
+    return `<div class="blk course ${c.perm ? 'perm' : ''} ${c.label ? 'has-eval' : ''} ${hg < 34 ? 'tiny' : ''} ${hg < 22 ? 'micro' : ''}" data-course="${c.id}|${c.date}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px)">
       <div class="blk-in"><span class="b-title">${c.perm ? '<s>' + esc(c.subject) + '</s>' + (c.exam ? '' : ' <em class="perm-tag">Perm</em>') : esc(c.subject)}${c.warn ? ' ⚠️' : ''}</span>${c.exam ? '<small class="exam-grey">ÉPREUVE COMMUNE</small>' : `<small>${c.start}–${c.end}</small>`}</div>${c.label ? `<div class="eval-tag">${c.label}</div>` : ''}${c.note && hg >= 34 ? `<div class="c-note">${esc(c.note)}</div>` : ''}</div>`;
   }
   function weekHTML2() {
@@ -95,7 +111,7 @@
       let a = 24, b = 0;
       for (const i of timed.concat(courses)) { a = Math.min(a, Math.floor(C.toMin(i.start) / 60)); b = Math.max(b, Math.ceil(C.toMin(i.end || i.start) / 60)); }
       if (b - a < 4) { a = Math.max(0, a - 1); b = Math.min(24, Math.max(b + 1, a + 4)); }
-      const ppm = 0.6, H = (b - a) * 60 * ppm;
+      const ppm = 1.3, H = (b - a) * 60 * ppm;
       let h = '';
       for (let x = a; x <= b; x++) h += `<div class="hour" style="top:${(x - a) * 60 * ppm}px"><span>${String(x % 24).padStart(2, '0')}</span></div>`;
       const now = C.parisNowMin();
@@ -115,10 +131,10 @@
             <div class="exam-in"><span class="exam-lbl">ÉPREUVE COMMUNE</span><b class="exam-t">${esc(i.title)}</b><small>${i.realStart || i.start}–${i.realEnd || i.end || ''}</small></div></div>`;
           continue;
         }
-        const i = x.i, top = (x.s - a * 60) * ppm, hg = Math.max(20, (x.e - x.s) * ppm - 2);
+        const i = x.i, top = (x.s - a * 60) * ppm, hg = Math.max(11, (x.e - x.s) * ppm - 2);
         const p = d === today ? Math.max(0, Math.min(1, (now - x.s) / (x.e - x.s))) : 0;
         const ck = PL.canCheck(i);
-        h += `<div class="blk ${i.done ? 'done' : ''} ${hg < 34 ? 'tiny' : ''} ${d === today && now >= x.s && now < x.e ? 'live' : ''}" data-rkey="${esc(i.key)}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px);--c:${U.catColor(i.categoryId)};--p:${p * 100}%">
+        h += `<div class="blk ${i.done ? 'done' : ''} ${hg < 34 ? 'tiny' : ''} ${hg < 22 ? 'micro' : ''} ${x.ncol > 1 ? 'narrow' : ''} ${d === today && now >= x.s && now < x.e ? 'live' : ''}" data-rkey="${esc(i.key)}" style="top:${top}px;height:${hg}px;left:calc(${(x.col / x.ncol) * 100}% + 2px);width:calc(${100 / x.ncol}% - 4px);--c:${U.catColor(i.categoryId)};--p:${p * 100}%">
           <div class="fill"></div><div class="blk-in">${ck ? `<button class="check sm ${i.done ? 'on' : ''}" data-rcheck="${esc(i.key)}"></button>` : ''}<span class="b-title">${i.priority ? '<i class="prio"></i>' : ''}${esc(i.title)}${i.warn ? ' ⚠️' : ''}</span><small>${i.start}–${i.end || ''}</small></div></div>`;
       }
       if (d === today && now >= a * 60 && now <= b * 60) h += `<div class="nowline" style="top:${(now - a * 60) * ppm}px"><i></i></div>`;

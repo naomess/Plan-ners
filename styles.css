@@ -730,3 +730,13 @@ textarea.notes-grow { resize: none; overflow: hidden; }
 .rep-other input { flex: 0 1 60%; min-width: 0; }
 .rep-a { display: flex; flex-wrap: wrap; gap: 6px; }
 .rep-a .btn { flex: 1 1 auto; }
+
+/* v1.15.4 : blocs très courts (10–15 min) dans le planning Révisions, sur une seule ligne fine */
+.rtl .blk.micro .blk-in { padding: 0 5px; gap: 4px; align-items: center; }
+.rtl .blk.micro .b-title { font-size: 10.5px; line-height: 1; }
+.rtl .blk.micro small { font-size: 9px; line-height: 1; }
+.rtl .blk.micro .check.sm { width: 11px; height: 11px; min-width: 11px; border-width: 1.5px; }
+.rtl .blk.micro .c-note, .rtl .blk.micro .eval-tag { display: none; }
+.rtl .blk.tiny.narrow small { display: none; }
+.rtl .blk.narrow .b-title { -webkit-line-clamp: 2; }
+.rtl .blk.tiny.narrow .b-title { -webkit-line-clamp: 1; }
