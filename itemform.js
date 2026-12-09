@@ -86,7 +86,7 @@
         <button type="button" class="mark ${f.priority ? 'on' : ''}" data-mark="priority"><i class="prio"></i> Prioritaire</button>
         <button type="button" class="mark ${f.warn ? 'on' : ''}" data-mark="warn">⚠️ Attention</button>
       </div>
-      ${products.length ? `<div class="field"><label>Produit lié (Business)</label><select name="productId"><option value="">Aucun</option>${products.map(p => `<option value="${p.id}" ${p.id === f.productId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
+      ${products.length ? `<div class="field biz-prod" hidden><label>Associer à un produit ? <small class="muted">(facultatif)</small></label><select name="productId"><option value="">Non, aucun produit</option>${products.map(p => `<option value="${p.id}" ${p.id === f.productId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label class="lbl-row">Notes<button type="button" class="mini-btn" data-notefull>⤢ Agrandir</button></label><textarea name="notes" class="notes-grow" rows="2" placeholder="Facultatif">${esc(f.notes)}</textarea></div>
 
       <div class="form-actions">
@@ -136,6 +136,8 @@
       q('.cat-rem').hidden = !cr;
       if (cr) q('.cat-rem-txt').textContent = `(${U.remText(cr)})`;
       q('.rem-lbl').textContent = cr ? 'Rappel en plus pour cette tâche' : 'Rappel';
+      // le produit n'est proposé que pour une tâche de la catégorie Business
+      const bp = form.querySelector('.biz-prod'); if (bp) bp.hidden = f.categoryId !== P.planner.bizCatId();
     }
     applyCat(false);
     U.remBind(q('.rem'));
@@ -152,7 +154,7 @@
       const v = n => { const el = q(`[name=${n}]`); return el ? el.value : ''; };
       const out = {
         title: v('title').trim(), categoryId: f.categoryId, priority: f.priority, warn: f.warn,
-        notes: v('notes').trim() || null, checkMode: (form.querySelector('[data-ckm].on') || {}).dataset ? form.querySelector('[data-ckm].on').dataset.ckm : 'auto', productId: v('productId') || (f.productId && !products.length ? f.productId : null),
+        notes: v('notes').trim() || null, checkMode: (form.querySelector('[data-ckm].on') || {}).dataset ? form.querySelector('[data-ckm].on').dataset.ckm : 'auto', productId: f.categoryId !== P.planner.bizCatId() ? null : (v('productId') || (f.productId && !products.length ? f.productId : null)),
       };
       if (!f.dated) return Object.assign(out, { date: null, endDate: null, kind: f.kind === 'timed' ? 'none' : f.kind, recurrence: null, reminder: null, duration: q('#durOn').checked ? Math.max(1, Math.round(+v('dur2') || 0)) : null });
       out.date = v('date') || today;
