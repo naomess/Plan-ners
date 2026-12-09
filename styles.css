@@ -710,3 +710,14 @@ textarea.notes-grow { resize: none; overflow: hidden; }
 .rw-toggle .rw-today small { font-size: 11px; font-weight: 800; color: var(--muted); }
 .rw-toggle .rw-count { color: var(--rose-d); background: var(--rose-soft); font-style: normal; font-weight: 800; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
 .rw-toggle span.rw-today { background: none; padding: 0; }
+
+/* v1.15 : tri et catégories des cases de « Ma semaine » */
+.wsort { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.wsort span { font-size: 12px; font-weight: 800; color: var(--muted); margin-right: 2px; }
+.wsort button { font-size: 12.5px; font-weight: 800; padding: 6px 11px; border-radius: 99px; background: var(--rose-xs); color: var(--ink-2); border: 1.5px solid var(--line); }
+.wsort button.on { background: var(--rose); color: #fff; border-color: var(--rose); }
+.catpick { display: flex; flex-direction: column; gap: 8px; }
+.catpick button { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--rose-xs); border: 1.5px solid var(--line); font-weight: 700; font-size: 15px; text-align: left; }
+.catpick button.on { border-color: var(--rose); background: var(--rose-soft); }
+.catpick i { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+.catpick i.none { border: 2px dashed #c9b3bf; }

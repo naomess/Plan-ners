@@ -66,14 +66,42 @@
 
   const revColor = () => U.catColor(PL.revCatId());
   const bizColor = () => U.catColor(PL.bizCatId());
-  const colorOf = c => { const k = kindOf(c.t); return k === 'rev' ? revColor() : k === 'biz' ? bizColor() : (c.color || '#ff4f8b'); };
+  // catégorie d'une case : automatique pour révision / business, sinon celle choisie par Naomi
+  const catOf = c => { const k = kindOf(c.t); return k === 'rev' ? PL.revCatId() : k === 'biz' ? PL.bizCatId() : (c.cat && S.get('categories', c.cat) ? c.cat : null); };
+  const colorOf = c => { const id = catOf(c); return id ? U.catColor(id) : (c.color || '#c9b3bf'); };
+
+  /* ---------- Tri ---------- */
+  const SORTS = [['mine', 'Mon ordre'], ['cat', 'Par catégorie'], ['long', 'Plus longues d’abord'], ['todo', 'À faire d’abord']];
+  const sortMode = () => { const r = S.get('settings', 'weeknote'); return (r && r.sort) || 'mine'; };
+  function sorted(checks) {
+    const m = sortMode(), idx = new Map(checks.map((c, i) => [c.id, i])), base = (a, b) => idx.get(a.id) - idx.get(b.id);
+    if (m === 'mine') return checks;
+    const out = checks.slice();
+    if (m === 'cat') {
+      const order = new Map(U.categories().map((c, i) => [c.id, i]));
+      const key = c => { const id = catOf(c); return id ? (order.has(id) ? order.get(id) : 900) : 1000; };
+      out.sort((a, b) => key(a) - key(b) || base(a, b));
+    } else if (m === 'long') out.sort((a, b) => minutesOf(b.t) - minutesOf(a.t) || base(a, b));
+    else if (m === 'todo') out.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || base(a, b));
+    return out;
+  }
+  // choix de la catégorie d'une case (hors révision et business, qui sont automatiques)
+  function pickCat(cur) {
+    return new Promise(resolve => {
+      let done = false;
+      const cats = U.categories().filter(c => c.id !== PL.revCatId() && c.id !== PL.bizCatId());
+      const s = U.sheet(`<div class="catpick">${cats.map(c => `<button class="${c.id === cur ? 'on' : ''}" data-pc="${c.id}"><i style="background:${U.catColor(c.id)}"></i>${esc(c.name)}</button>`).join('')}
+        <button class="${!cur ? 'on' : ''}" data-pc=""><i class="none"></i>Aucune catégorie</button></div>`, { title: 'Catégorie de la case', cls: 'small', onClose: () => { if (!done) resolve(undefined); } });
+      s.el.addEventListener('click', e => { const b = e.target.closest('[data-pc]'); if (!b) return; done = true; resolve(b.dataset.pc || null); s.close(); });
+    });
+  }
 
   /* ---------- Accueil : la note complète ---------- */
   function rowHTML(d, c) {
     const k = kindOf(c.t);
     return `<div class="wckrow ${c.done ? 'done' : ''}" data-kind="${k}" style="--c:${colorOf(c)}"><button class="check sm ${c.done ? 'on' : ''}" data-ncheck="${d}" data-ci="${c.id}" aria-label="Cocher"></button>
       <textarea rows="1" data-nct="${d}" data-ci="${c.id}" placeholder="Tâche…" enterkeyhint="next">${esc(c.t)}</textarea>
-      <button class="wcol-btn" data-ncol="${d}" data-ci="${c.id}" aria-label="Couleur"><i></i></button><button class="wdel" data-ndel="${d}" data-ci="${c.id}" aria-label="Supprimer">✕</button></div>`;
+      <button class="wcol-btn" data-ncol="${d}" data-ci="${c.id}" aria-label="Catégorie"><i></i></button><button class="wdel" data-ndel="${d}" data-ci="${c.id}" aria-label="Supprimer">✕</button></div>`;
   }
   function html() {
     const today = C.parisToday();
@@ -86,10 +114,12 @@
       const rel = d === today ? 'aujourd’hui' : d < today ? 'hier' : '';
       h += `<div class="wday ${d === today ? 'is-today' : ''} ${d < today ? 'is-past' : ''}"><div class="wd-h"><span>${U.fmtLong(d)}${rel ? ` <small>${rel}</small>` : ''}</span>${real.length ? `<em>${nd}/${real.length}</em>` : ''}</div>
         ${compact ? '' : ta}
-        <div class="wchecks">${checks.map(c => rowHTML(d, c)).join('')}</div>
+        <div class="wchecks">${sorted(checks).map(c => rowHTML(d, c)).join('')}</div>
         ${compact ? ta : ''}<button class="wadd" data-nadd="${d}">☐ Ajouter une case à cocher</button></div>`;
     }
-    return `<p class="wlegend"><span><i style="background:${revColor()}"></i>Révision (une matière)</span><span><i style="background:${bizColor()}"></i>Business (le mot « business »)</span><span><i class="multi"></i>Le reste : touche le rond à droite</span></p><div class="weeknote">${h}</div>`;
+    const sm = sortMode();
+    return `<div class="wsort"><span>Trier :</span>${SORTS.map(([v, l]) => `<button data-wsort="${v}" class="${sm === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="wlegend"><span><i style="background:${revColor()}"></i>Révision (une matière)</span><span><i style="background:${bizColor()}"></i>Business (le mot « business »)</span><span><i class="multi"></i>Le reste : touche le rond à droite pour choisir sa catégorie</span></p><div class="weeknote">${h}</div>`;
   }
   const editing = root => { const a = document.activeElement; return !!(a && a.matches && a.matches('[data-wday], [data-nct]') && root.contains(a)); };
   // rerender(force) redessine la vue ; la note n'est jamais redessinée pendant la saisie
@@ -97,6 +127,8 @@
     let pending = false;
     const redraw = () => { if (editing(root)) { pending = true; return; } pending = false; rerender(); };
     root.addEventListener('click', async e => {
+      const so = e.target.closest('[data-wsort]');
+      if (so) { S.put('settings', { id: 'weeknote', sort: so.dataset.wsort }); rerender(); return; }
       const na = e.target.closest('[data-nadd]');
       if (na) { const d = na.dataset.nadd, id = C.uid(); setChecks(d, chk => chk.concat([{ id, t: '', done: false }])); rerender(); const inp = root.querySelector(`[data-nct="${d}"][data-ci="${id}"]`); if (inp) inp.focus(); return; }
       const nc = e.target.closest('[data-ncheck]');
@@ -105,9 +137,9 @@
       if (ncol) {
         const d = ncol.dataset.ncol, id = ncol.dataset.ci, c = checksOf(d).find(x => x.id === id); if (!c) return;
         const k = kindOf(c.t);
-        if (k !== 'other') { U.toast(k === 'rev' ? 'Couleur automatique : c’est une révision (une matière est écrite).' : 'Couleur automatique : le mot « business » est écrit.'); return; }
-        const col = await U.pickColor(c.color || '#ff4f8b', 'Couleur de la case');
-        if (col) { setChecks(d, chk => chk.map(x => x.id === id ? Object.assign({}, x, { color: col }) : x)); redraw(); }
+        if (k !== 'other') { U.toast(k === 'rev' ? 'Catégorie automatique : Révision (une matière est écrite).' : 'Catégorie automatique : Business (le mot « business » est écrit).'); return; }
+        const cat = await pickCat(c.cat || null);
+        if (cat !== undefined) { setChecks(d, chk => chk.map(x => x.id === id ? Object.assign({}, x, { cat, color: null }) : x)); S.emit('notes'); rerender(); }
         return;
       }
       const nd = e.target.closest('[data-ndel]');
@@ -188,10 +220,10 @@
   function moveCheck(from, id, to) {
     const c = checksOf(from).find(x => x.id === id); if (!c) return false;
     setChecks(from, chk => chk.filter(x => x.id !== id));
-    setChecks(to, chk => chk.concat([{ id: C.uid(), t: c.t, done: false, color: c.color || null }]));
+    setChecks(to, chk => chk.concat([{ id: C.uid(), t: c.t, done: false, color: c.color || null, cat: c.cat || null }]));
     S.emit('notes');
     return true;
   }
 
-  P.weeknote = { html, bind, grow, growC, days, revItems, itemsOf, minutesOf, hasSubject, kindOf, splitSubject, toggleCheck, cleanText, sectionHTML, sectionClick, openChecks, moveCheck, colorOf };
+  P.weeknote = { catOf, sortMode, html, bind, grow, growC, days, revItems, itemsOf, minutesOf, hasSubject, kindOf, splitSubject, toggleCheck, cleanText, sectionHTML, sectionClick, openChecks, moveCheck, colorOf };
 })();

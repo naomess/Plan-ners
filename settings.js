@@ -123,7 +123,7 @@
         <p class="muted small">Années en mémoire : ${Object.keys(H.years).sort().join(', ') || 'aucune'}. Source : hebcal.com.</p>
         <button class="btn soft block" data-x="hebcal">Recharger l’année en cours</button>
       </section>
-      <p class="muted small center">plann’er · version 1.15</p>`;
+      <p class="muted small center">plann’er · version 1.15.1</p>`;
     };
     draw();
     const off = S.on(w => { if (w === 'categories' || w === 'status') draw(); });
